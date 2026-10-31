@@ -1,0 +1,6 @@
+Example Diagnostic Laboratory
+
+Test | Value | Unit | Reference Interval | Flag
+Hemoglobin | 13.4 | g/dL | 12.0-15.5 | Normal
+WBC | 6.8 | 10^9/L | 4.0-11.0 | Normal
+Platelets | 245 | 10^9/L | 150-450 | Normal

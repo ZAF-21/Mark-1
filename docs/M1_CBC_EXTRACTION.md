@@ -1,0 +1,32 @@
+# M1 Synthetic CBC Extraction Contract
+
+## Purpose
+
+This first vertical slice demonstrates safe, traceable extraction from one synthetic, machine-readable text format. It is not an OCR implementation, medical interpretation service, diagnostic tool, or real-patient-data workflow.
+
+## Supported input
+
+The parser accepts exactly this shape:
+
+```text
+Laboratory name
+
+Test | Value | Unit | Reference Interval | Flag
+Hemoglobin | <numeric value> | <unit> | <report-provided interval> | <report-provided flag>
+WBC | <numeric value> | <unit> | <report-provided interval> | <report-provided flag>
+Platelets | <numeric value> | <unit> | <report-provided interval> | <report-provided flag>
+```
+
+Each output result preserves its source-line number, value, unit, report-provided reference interval, and report-provided flag. The parser does not compute or substitute clinical ranges.
+
+## Safe failure behavior
+
+The parser rejects empty documents, unsupported headers, malformed rows, empty fields, duplicate tests, non-numeric values, and reports missing a required M1 test. Callers must present these failures as extraction uncertainty and must not continue to clinical interpretation.
+
+## Deliberate limitations
+
+- Input is synthetic plaintext only; PDF, image, and OCR support are deferred.
+- The required M1 tests are Hemoglobin, WBC, and Platelets only.
+- No result is interpreted as normal, abnormal, urgent, or diagnostic by this code; report flags are merely preserved source text.
+- A qualified clinical review and evaluation plan are required before any interpretation layer is considered.
+
