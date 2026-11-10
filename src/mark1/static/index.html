@@ -21,7 +21,7 @@
       </header>
 
       <section class="safety-note" aria-label="Safety notice">
-        <strong>Synthetic data only.</strong> This demo extracts a narrow CBC format; it does not interpret results, diagnose conditions, or assess urgency. Do not upload real patient information.
+        <strong>Synthetic data only.</strong> This demo offers a narrow, source-linked CBC explanation; it does not diagnose conditions or assess urgency. Do not upload real patient information.
       </section>
 
       <section class="workspace" aria-label="CBC extraction workspace">
@@ -70,6 +70,10 @@
             <div id="result-table" class="result-table"></div>
             <div class="limitation"><strong>Important:</strong> <span id="limitation-text"></span></div>
           </div>
+            <section id="interpretation-content" class="interpretation hidden">
+              <p class="section-label">03 · SAFETY-GATED EXPLANATION</p>
+              <div id="interpretation-sections"></div>
+            </section>
           <div id="error-state" class="error-state hidden" role="alert"></div>
         </article>
       </section>

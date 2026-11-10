@@ -28,6 +28,30 @@ function resetOutput() {
   errorState.classList.add("hidden");
   resultContent.classList.add("hidden");
   emptyState.classList.remove("hidden");
+  document.querySelector("#interpretation-content").classList.add("hidden");
+}
+
+function addSection(container, title, items) {
+  const card = document.createElement("section");
+  card.className = "interpretation-card";
+  const heading = document.createElement("h3");
+  heading.textContent = title;
+  card.append(heading);
+  items.forEach((item) => { const line = document.createElement("p"); line.textContent = item; card.append(line); });
+  container.append(card);
+}
+
+function renderInterpretation(data) {
+  const container = document.querySelector("#interpretation-sections");
+  container.replaceChildren();
+  addSection(container, "Overall assessment", [data.overall_assessment]);
+  addSection(container, "Important findings", data.important_findings.length ? data.important_findings.map((item) => item.summary) : ["No supported non-normal report flags were supplied."]);
+  addSection(container, "Possible explanations", data.possible_explanations.length ? data.possible_explanations.map((item) => item.statement) : ["No explanation rule is available for the supplied pattern."]);
+  addSection(container, "What information is missing", data.missing_information.map((item) => item.question));
+  addSection(container, "Whether follow-up is needed", [data.whether_follow_up_is_needed]);
+  addSection(container, "Recommended next steps", data.recommended_next_steps);
+  addSection(container, "Limitations and uncertainty", [...data.limitations_and_uncertainty, data.urgency_assessment.statement]);
+  document.querySelector("#interpretation-content").classList.remove("hidden");
 }
 
 function showError(message, action) {
@@ -99,6 +123,12 @@ async function submit() {
     const data = await response.json();
     if (!response.ok) throw new Error(data.detail?.message || "The request could not be processed.", { cause: data.detail?.action });
     renderResult(data);
+    if (state.mode === "text") {
+      const interpretationResponse = await fetch("/v1/synthetic/cbc/interpretations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ report_text: textArea.value }) });
+      const interpretation = await interpretationResponse.json();
+      if (!interpretationResponse.ok) throw new Error(interpretation.detail?.message || "The explanation could not be generated.");
+      renderInterpretation(interpretation);
+    }
   } catch (error) {
     showError(error.message, error.cause);
   } finally {

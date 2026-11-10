@@ -14,6 +14,8 @@ from mark1.api import (
     extract_synthetic_cbc,
     extract_synthetic_cbc_pdf,
     health_check,
+    interpret_synthetic_cbc,
+    SyntheticCbcInterpretationRequest,
 )
 
 
@@ -79,3 +81,11 @@ def test_app_exposes_demo_interface_and_pdf_endpoint() -> None:
     assert "/" in paths
     assert "/static" in paths
     assert "/v1/synthetic/cbc/pdf-extractions" in paths
+    assert "/v1/synthetic/cbc/interpretations" in paths
+
+
+def test_interpretation_endpoint_returns_requested_sections() -> None:
+    text = FIXTURE_PATH.read_text(encoding="utf-8").replace("Hemoglobin | 13.4 | g/dL | 12.0-15.5 | Normal", "Hemoglobin | 10.0 | g/dL | 12.0-15.5 | Low")
+    response = interpret_synthetic_cbc(SyntheticCbcInterpretationRequest(report_text=text))
+    assert response.important_findings[0].test_name == "Hemoglobin"
+    assert response.urgency_assessment.level == "not_determined"

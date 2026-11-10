@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .cbc import CbcReport, ReportValidationError, extract_cbc_report
+from .interpretation import CbcInterpretation, PatientContext, interpret_cbc
 from .pdf_extraction import PdfTextExtractionError, extract_cbc_report_from_pdf_bytes
 
 
@@ -31,6 +32,10 @@ class SyntheticCbcPdfExtractionRequest(BaseModel):
 
     file_name: str = Field(min_length=1)
     pdf_base64: str = Field(min_length=1)
+
+
+class SyntheticCbcInterpretationRequest(SyntheticCbcExtractionRequest):
+    context: PatientContext = Field(default_factory=PatientContext)
 
 
 class ExtractedCbcResult(BaseModel):
@@ -116,6 +121,16 @@ def extract_synthetic_cbc(
             },
         ) from error
     return _to_response(report)
+
+
+@app.post("/v1/synthetic/cbc/interpretations", response_model=CbcInterpretation)
+def interpret_synthetic_cbc(request: SyntheticCbcInterpretationRequest) -> CbcInterpretation:
+    """Return a source-traceable, non-diagnostic explanation for synthetic CBC text."""
+    try:
+        report = extract_cbc_report(request.report_text)
+    except ReportValidationError as error:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail={"message": str(error), "action": "Provide the documented synthetic CBC format; do not use real patient data."}) from error
+    return interpret_cbc(report, request.context)
 
 
 @app.post(
