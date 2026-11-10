@@ -2,18 +2,35 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 from decimal import Decimal
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, status
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .cbc import CbcReport, ReportValidationError, extract_cbc_report
+from .pdf_extraction import PdfTextExtractionError, extract_cbc_report_from_pdf_bytes
+
+
+STATIC_DIRECTORY = Path(__file__).parent / "static"
+MAX_SYNTHETIC_PDF_BYTES = 1_000_000
 
 
 class SyntheticCbcExtractionRequest(BaseModel):
     """A synthetic plaintext report matching the documented M1 layout."""
 
     report_text: str = Field(min_length=1)
+
+
+class SyntheticCbcPdfExtractionRequest(BaseModel):
+    """A synthetic, text-based PDF sent as base64 and never stored by the API."""
+
+    file_name: str = Field(min_length=1)
+    pdf_base64: str = Field(min_length=1)
 
 
 class ExtractedCbcResult(BaseModel):
@@ -47,6 +64,7 @@ app = FastAPI(
         "real patient documents or use this API for medical decisions."
     ),
 )
+app.mount("/static", StaticFiles(directory=STATIC_DIRECTORY), name="static")
 
 
 def _to_response(report: CbcReport) -> SyntheticCbcExtractionResponse:
@@ -72,6 +90,12 @@ def health_check() -> dict[str, str]:
     return {"status": "ok"}
 
 
+@app.get("/", include_in_schema=False)
+def demo_interface() -> FileResponse:
+    """Serve the local, synthetic-data-only demonstration interface."""
+    return FileResponse(STATIC_DIRECTORY / "index.html")
+
+
 @app.post(
     "/v1/synthetic/cbc/extractions",
     response_model=SyntheticCbcExtractionResponse,
@@ -89,6 +113,54 @@ def extract_synthetic_cbc(
             detail={
                 "message": str(error),
                 "action": "Provide the documented synthetic CBC format; do not use real patient data.",
+            },
+        ) from error
+    return _to_response(report)
+
+
+@app.post(
+    "/v1/synthetic/cbc/pdf-extractions",
+    response_model=SyntheticCbcExtractionResponse,
+    status_code=status.HTTP_200_OK,
+)
+def extract_synthetic_cbc_pdf(
+    request: SyntheticCbcPdfExtractionRequest,
+) -> SyntheticCbcExtractionResponse:
+    """Extract a supported synthetic text-PDF without persisting its contents."""
+    if Path(request.file_name).suffix.lower() != ".pdf":
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={
+                "message": "Only PDF files are supported by this endpoint.",
+                "action": "Use a synthetic, text-based PDF matching the documented CBC format.",
+            },
+        )
+    try:
+        pdf_bytes = base64.b64decode(request.pdf_base64, validate=True)
+    except (binascii.Error, ValueError) as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={
+                "message": "The supplied PDF content is not valid base64.",
+                "action": "Select a valid synthetic PDF and try again.",
+            },
+        ) from error
+    if len(pdf_bytes) > MAX_SYNTHETIC_PDF_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail={
+                "message": "The synthetic PDF exceeds the 1 MB demo limit.",
+                "action": "Use a smaller synthetic, text-based PDF.",
+            },
+        )
+    try:
+        report = extract_cbc_report_from_pdf_bytes(pdf_bytes)
+    except (PdfTextExtractionError, ReportValidationError) as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={
+                "message": str(error),
+                "action": "Use the documented synthetic CBC PDF format; do not use real patient data.",
             },
         ) from error
     return _to_response(report)

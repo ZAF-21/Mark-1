@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0b132b" />
+    <title>Mark 1 — Synthetic CBC Demo</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="hero">
+        <div>
+          <p class="eyebrow">MARK 1 · DEVELOPMENT DEMO</p>
+          <h1>Understand the structure.<br /><em>Not a medical opinion.</em></h1>
+        </div>
+        <div class="status-card">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="service-status">Checking local service…</span>
+        </div>
+      </header>
+
+      <section class="safety-note" aria-label="Safety notice">
+        <strong>Synthetic data only.</strong> This demo extracts a narrow CBC format; it does not interpret results, diagnose conditions, or assess urgency. Do not upload real patient information.
+      </section>
+
+      <section class="workspace" aria-label="CBC extraction workspace">
+        <article class="input-panel">
+          <div class="panel-heading">
+            <p class="section-label">01 · INPUT</p>
+            <h2>Provide a synthetic CBC report</h2>
+            <p>Paste the supported text format, or choose a synthetic text-based PDF.</p>
+          </div>
+
+          <div class="input-tabs" role="tablist" aria-label="Input method">
+            <button class="tab active" type="button" data-mode="text" role="tab" aria-selected="true">Paste text</button>
+            <button class="tab" type="button" data-mode="pdf" role="tab" aria-selected="false">Choose PDF</button>
+          </div>
+
+          <div id="text-input" class="input-mode">
+            <label for="report-text">Synthetic CBC text</label>
+            <textarea id="report-text" rows="12" placeholder="Paste only the documented synthetic CBC format here."></textarea>
+            <button id="load-sample" class="text-button" type="button">Load safe sample</button>
+          </div>
+
+          <div id="pdf-input" class="input-mode hidden">
+            <label class="file-drop" for="report-pdf">
+              <span class="file-icon">↥</span>
+              <span><strong>Select a synthetic text-based PDF</strong><small>PDF only · 1 MB maximum · no scans or images</small></span>
+              <input id="report-pdf" type="file" accept="application/pdf,.pdf" />
+            </label>
+            <p id="file-name" class="file-name">No file selected</p>
+          </div>
+
+          <button id="extract-button" class="primary-button" type="button">Extract structured fields <span>→</span></button>
+          <p class="support-link"><a href="/docs" target="_blank" rel="noreferrer">View API documentation</a></p>
+        </article>
+
+        <article class="results-panel" aria-live="polite">
+          <div class="panel-heading">
+            <p class="section-label">02 · STRUCTURED OUTPUT</p>
+            <h2>Extraction result</h2>
+          </div>
+          <div id="empty-state" class="empty-state">
+            <div class="empty-mark">✦</div>
+            <p>Results will appear here after a supported synthetic report is processed.</p>
+          </div>
+          <div id="result-content" class="hidden">
+            <div class="result-meta"><span id="laboratory-name"></span><span class="source-badge">Source-traceable</span></div>
+            <div id="result-table" class="result-table"></div>
+            <div class="limitation"><strong>Important:</strong> <span id="limitation-text"></span></div>
+          </div>
+          <div id="error-state" class="error-state hidden" role="alert"></div>
+        </article>
+      </section>
+
+      <footer>
+        <span>Mark 1 · M1 synthetic demonstration</span>
+        <span>Extraction ≠ interpretation</span>
+      </footer>
+    </main>
+    <script src="/static/app.js"></script>
+  </body>
+</html>

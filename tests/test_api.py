@@ -1,11 +1,20 @@
 from __future__ import annotations
 
+import base64
 from pathlib import Path
 
+import fitz
 import pytest
 from fastapi import HTTPException
 
-from mark1.api import SyntheticCbcExtractionRequest, extract_synthetic_cbc, health_check
+from mark1.api import (
+    SyntheticCbcExtractionRequest,
+    SyntheticCbcPdfExtractionRequest,
+    app,
+    extract_synthetic_cbc,
+    extract_synthetic_cbc_pdf,
+    health_check,
+)
 
 
 FIXTURE_PATH = Path(__file__).parent / "fixtures" / "synthetic_cbc.txt"
@@ -34,3 +43,39 @@ def test_extraction_endpoint_returns_422_for_unsupported_report() -> None:
 
     assert error.value.status_code == 422
     assert error.value.detail["action"].startswith("Provide the documented")
+
+
+def test_pdf_extraction_endpoint_returns_source_traceable_data() -> None:
+    document = fitz.open()
+    page = document.new_page()
+    for index, line in enumerate(FIXTURE_PATH.read_text(encoding="utf-8").splitlines()):
+        page.insert_text((72, 72 + index * 18), line, fontsize=11)
+    pdf_bytes = document.tobytes()
+    document.close()
+
+    response = extract_synthetic_cbc_pdf(
+        SyntheticCbcPdfExtractionRequest(
+            file_name="synthetic-cbc.pdf",
+            pdf_base64=base64.b64encode(pdf_bytes).decode("ascii"),
+        )
+    )
+
+    assert response.laboratory_name == "Example Diagnostic Laboratory"
+    assert response.interpretation_available is False
+
+
+def test_pdf_extraction_endpoint_rejects_non_pdf_names() -> None:
+    with pytest.raises(HTTPException) as error:
+        extract_synthetic_cbc_pdf(
+            SyntheticCbcPdfExtractionRequest(file_name="not-a-pdf.txt", pdf_base64="YWJj")
+        )
+
+    assert error.value.status_code == 422
+
+
+def test_app_exposes_demo_interface_and_pdf_endpoint() -> None:
+    paths = {route.path for route in app.routes}
+
+    assert "/" in paths
+    assert "/static" in paths
+    assert "/v1/synthetic/cbc/pdf-extractions" in paths
