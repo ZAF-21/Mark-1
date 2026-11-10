@@ -26,7 +26,10 @@ For the presentable local demo, open `http://127.0.0.1:8000/`. It accepts synthe
 ## API boundary
 
 - `GET /health` returns a development liveness signal.
-- `POST /v1/synthetic/cbc/extractions` extracts supported synthetic CBC text into typed fields.
+- `POST /v1/synthetic/cbc/extractions` and `/pdf-extractions` extract supported synthetic CBC text or text-based PDFs into typed fields.
+- `POST /v1/synthetic/cbc/interpretations` and `/pdf-interpretations` use the same bounded interpretation service after validation.
+
+PDF requests are base64-encoded, are processed in memory only, and are limited to 20 MB of decoded PDF content. Scanned and image-only PDFs remain unsupported.
 
 For unsupported or incomplete input, the endpoint returns a validation error rather than guessing. It does not interpret values or their report flags.
 

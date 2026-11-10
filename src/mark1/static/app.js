@@ -116,6 +116,7 @@ async function submit() {
       body = { report_text: textArea.value };
     } else {
       if (!state.file) throw new Error("Choose a synthetic text-based PDF first.");
+      if (state.file.size > 20 * 1024 * 1024) throw new Error("The selected PDF exceeds the 20 MB limit.");
       endpoint = "/v1/synthetic/cbc/pdf-extractions";
       body = { file_name: state.file.name, pdf_base64: await readPdfAsBase64(state.file) };
     }
@@ -125,6 +126,11 @@ async function submit() {
     renderResult(data);
     if (state.mode === "text") {
       const interpretationResponse = await fetch("/v1/synthetic/cbc/interpretations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ report_text: textArea.value }) });
+      const interpretation = await interpretationResponse.json();
+      if (!interpretationResponse.ok) throw new Error(interpretation.detail?.message || "The explanation could not be generated.");
+      renderInterpretation(interpretation);
+    } else {
+      const interpretationResponse = await fetch("/v1/synthetic/cbc/pdf-interpretations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file_name: state.file.name, pdf_base64: await readPdfAsBase64(state.file) }) });
       const interpretation = await interpretationResponse.json();
       if (!interpretationResponse.ok) throw new Error(interpretation.detail?.message || "The explanation could not be generated.");
       renderInterpretation(interpretation);

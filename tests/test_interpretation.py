@@ -27,3 +27,9 @@ def test_context_removes_questions_that_are_already_answered() -> None:
     result = interpret_cbc(report, PatientContext(age_group="adult", pregnancy_status="not_pregnant"))
     assert all("age group" not in item.question for item in result.missing_information)
     assert all("pregnancy" not in item.question.casefold() for item in result.missing_information)
+
+
+def test_symptom_context_does_not_repeat_the_history_question() -> None:
+    report = extract_cbc_report(FIXTURE.read_text(encoding="utf-8"))
+    result = interpret_cbc(report, PatientContext(symptoms=["fatigue"]))
+    assert all("symptoms" not in item.question.casefold() for item in result.missing_information)

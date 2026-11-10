@@ -8,10 +8,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
+import re
 
 
 EXPECTED_HEADER = "Test | Value | Unit | Reference Interval | Flag"
 REQUIRED_TESTS = frozenset({"Hemoglobin", "WBC", "Platelets"})
+SUPPORTED_UNITS = {"Hemoglobin": "g/dL", "WBC": "10^9/L", "Platelets": "10^9/L"}
+VALID_FLAGS = frozenset({"Normal", "Low", "High"})
+INTERVAL_PATTERN = re.compile(r"^(?P<low>\d+(?:\.\d+)?)\s*-\s*(?P<high>\d+(?:\.\d+)?)$")
 
 
 class ReportValidationError(ValueError):
@@ -55,15 +59,15 @@ def extract_cbc_report(text: str) -> CbcReport:
     if not laboratory_name:
         raise ReportValidationError("The laboratory name is missing from line 1.")
 
-    try:
-        header_index = next(
-            index for index, line in enumerate(lines) if line.strip() == EXPECTED_HEADER
-        )
-    except StopIteration as error:
+    header_indexes = [index for index, line in enumerate(lines) if line.strip() == EXPECTED_HEADER]
+    if not header_indexes:
         raise ReportValidationError(
             "The supported CBC table header was not found. "
             "This report needs confirmation or a supported parser."
-        ) from error
+        )
+    if len(header_indexes) > 1:
+        raise ReportValidationError("The supported CBC table header appears more than once.")
+    header_index = header_indexes[0]
 
     results: list[CbcResult] = []
     seen_tests: set[str] = set()
@@ -82,8 +86,27 @@ def extract_cbc_report(text: str) -> CbcReport:
             raise ReportValidationError(
                 f"Line {index + 1} has one or more missing result fields."
             )
+        if test_name not in REQUIRED_TESTS:
+            raise ReportValidationError(f"Line {index + 1} has unsupported CBC test {test_name!r}.")
         if test_name in seen_tests:
             raise ReportValidationError(f"Line {index + 1} repeats {test_name!r}.")
+        if unit != SUPPORTED_UNITS[test_name]:
+            raise ReportValidationError(
+                f"Line {index + 1} has unsupported unit {unit!r} for {test_name!r}."
+            )
+        interval_match = INTERVAL_PATTERN.fullmatch(reference_interval)
+        if interval_match is None:
+            raise ReportValidationError(
+                f"Line {index + 1} has malformed reference interval for {test_name!r}."
+            )
+        if Decimal(interval_match["low"]) > Decimal(interval_match["high"]):
+            raise ReportValidationError(
+                f"Line {index + 1} has descending reference interval for {test_name!r}."
+            )
+        if report_flag not in VALID_FLAGS:
+            raise ReportValidationError(
+                f"Line {index + 1} has unsupported report flag {report_flag!r}."
+            )
         try:
             value = Decimal(raw_value)
         except InvalidOperation as error:
@@ -91,6 +114,10 @@ def extract_cbc_report(text: str) -> CbcReport:
                 f"Line {index + 1} has a non-numeric value for {test_name!r}."
             ) from error
 
+        if not value.is_finite():
+            raise ReportValidationError(f"Line {index + 1} has a non-finite value for {test_name!r}.")
+        if value < 0:
+            raise ReportValidationError(f"Line {index + 1} has an invalid negative value for {test_name!r}.")
         seen_tests.add(test_name)
         results.append(
             CbcResult(

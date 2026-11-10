@@ -122,4 +122,6 @@ def _missing(context: PatientContext) -> list[MissingInformation]:
     answers = [MissingInformation(question="What age group applies to this report?", why_it_matters="CBC reference ranges and interpretation can vary with age and other individual factors.", sources=[SOURCES["diagnosis"]]), MissingInformation(question="Is pregnancy relevant to the result?", why_it_matters="Pregnancy can affect interpretation of some blood results.", sources=[SOURCES["diagnosis"]]), MissingInformation(question="Are there symptoms or relevant medical and family history a clinician should know?", why_it_matters="Clinical history and symptoms help determine appropriate follow-up.", sources=[SOURCES["diagnosis"]])]
     if context.age_group != "not_provided": answers = answers[1:]
     if context.pregnancy_status != "not_provided": answers = [item for item in answers if "pregnancy" not in item.question.casefold()]
+    if context.symptoms:
+        answers = [item for item in answers if "symptoms" not in item.question.casefold()]
     return answers
