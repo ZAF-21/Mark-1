@@ -1,4 +1,7 @@
 import fitz
+import pytest
+
+from mark1 import ReportValidationError
 
 from mark1.indian_cbc import extract_indian_cbc_pdf_bytes
 from mark1.indian_cbc.extraction import to_legacy_cbc
@@ -20,3 +23,240 @@ def test_extracts_normalizes_and_preserves_indian_style_rows() -> None:
 
 def test_adapts_confident_core_fields_to_existing_interpreter_contract() -> None:
     assert [item.test_name for item in to_legacy_cbc(extract_indian_cbc_pdf_bytes(_pdf_bytes())).results] == ["Hemoglobin", "WBC", "Platelets"]
+
+
+def _coordinate_pdf(
+    rows: list[tuple[str, str, str, str]],
+    headings: list[tuple[str, int]] | None = None,
+    columns: tuple[int, int, int, int] = (50, 245, 345, 430),
+    label_fontsize: float = 10,
+) -> bytes:
+    document = fitz.open()
+    page = document.new_page(width=850, height=842)
+    label_x, value_x, unit_x, interval_x = columns
+    default_headings = [
+        ("Investigation", label_x), ("Result", value_x),
+        ("Unit", unit_x), ("Reference Range", interval_x),
+    ]
+    for label, x in headings or default_headings:
+        page.insert_text((x, 60), label, fontsize=10)
+    for index, (label, value, unit, interval) in enumerate(rows):
+        y = 90 + index * 22
+        page.insert_text((label_x, y), label, fontsize=label_fontsize)
+        page.insert_text((value_x, y), value, fontsize=10)
+        page.insert_text((unit_x, y), unit, fontsize=10)
+        page.insert_text((interval_x, y), interval, fontsize=10)
+    data = document.tobytes()
+    document.close()
+    return data
+
+
+def _drlogy_header_pdf() -> bytes:
+    document = fitz.open()
+    page = document.new_page()
+    headings = [
+        ("TEST DESCRIPTION", 25), ("RESULT", 236), ("ENTRY", 276),
+        ("FLAG", 342), ("BIO. REF. RANGE", 385), ("UNIT", 490),
+    ]
+    for label, x in headings:
+        page.insert_text((x, 60), label, fontsize=10)
+    rows = [
+        ("Hemoglobin", "13.4", "g/dL", "12.0-15.5"),
+        ("Total WBC Count", "6.8", "10^9/L", "4.0-11.0"),
+        ("Platelet Count", "245", "10^9/L", "150-450"),
+    ]
+    for index, (label, value, unit, interval) in enumerate(rows):
+        y = 90 + index * 22
+        page.insert_text((28, y), label, fontsize=10)
+        page.insert_text((236, y), value, fontsize=10)
+        page.insert_text((385, y), interval, fontsize=10)
+        page.insert_text((490, y), unit, fontsize=10)
+    data = document.tobytes()
+    document.close()
+    return data
+
+
+CORE_ROWS = [
+    ("Hemoglobin", "13.4 H", "g/dL", "12.0-15.5"),
+    ("Total WBC Count", "6.8", "10^9/L", "4.0-11.0"),
+    ("Platelet Count", "245 L", "10^9/L", "150-450"),
+]
+
+
+def test_coordinate_columns_preserve_each_field_and_provenance() -> None:
+    report = extract_indian_cbc_pdf_bytes(_coordinate_pdf(CORE_ROWS))
+    assert [item.canonical_test_name for item in report.results] == ["Hemoglobin", "WBC", "Platelets"]
+    first, _, third = report.results
+    assert (first.value, first.original_unit, first.original_reference_interval) == ("13.4", "g/dL", "12.0-15.5")
+    assert first.original_report_flag == "H" and first.normalized_report_flag == "High"
+    assert third.original_report_flag == "L" and third.normalized_report_flag == "Low"
+    for item in report.results:
+        assert item.page_number == 1
+        assert item.source_text
+        assert item.source_bbox[2] > item.source_bbox[0]
+        assert item.extraction_method == "pymupdf_words_v2_columns"
+
+
+def test_recognizes_synthetic_drlogy_style_abbreviated_range_header() -> None:
+    report = extract_indian_cbc_pdf_bytes(_drlogy_header_pdf())
+    assert [item.canonical_test_name for item in report.results] == ["Hemoglobin", "WBC", "Platelets"]
+    assert report.results[0].original_reference_interval == "12.0-15.5"
+    assert report.results[0].source_bbox[0] == 28
+
+
+def test_rejects_missing_core_field_in_coordinate_layout() -> None:
+    with pytest.raises(ReportValidationError, match="sufficiently supported|ambiguous or incomplete|core fields are incomplete"):
+        extract_indian_cbc_pdf_bytes(_coordinate_pdf(CORE_ROWS[1:]))
+
+
+def test_rejects_ambiguous_multiple_values_in_result_column() -> None:
+    rows = [("Hemoglobin", "13.4 14.1", "g/dL", "12.0-15.5"), *CORE_ROWS[1:]]
+    with pytest.raises(ReportValidationError, match="ambiguous or incomplete"):
+        extract_indian_cbc_pdf_bytes(_coordinate_pdf(rows))
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        [("Hemoglobin", "bad", "g/dL", "12.0-15.5"), *CORE_ROWS[1:]],
+        [("Hemoglobin", "13.4", "unknown", "12.0-15.5"), *CORE_ROWS[1:]],
+        [("Hemoglobin", "13.4", "g/dL", "not a range"), *CORE_ROWS[1:]],
+    ],
+)
+def test_rejects_malformed_value_unit_or_reference_range(rows: list[tuple[str, str, str, str]]) -> None:
+    with pytest.raises(ReportValidationError, match="ambiguous or incomplete"):
+        extract_indian_cbc_pdf_bytes(_coordinate_pdf(rows))
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        [
+            ("Haemoglobin", "13.4", "g/dL", "12.0-15.5"),
+            ("Total Leucocyte Count", "6.8", "10^9/L", "4.0-11.0"),
+            ("Platelet Count", "245", "10^9/L", "150-450"),
+        ],
+        [
+            ("Hemoglobin (Hb)", "13.4", "g/dL", "12.0-15.5"),
+            ("Total Leukocyte Count", "6.8", "10^9/L", "4.0-11.0"),
+            ("Platelet Count", "245", "10^9/L", "150-450"),
+        ],
+    ],
+)
+def test_maps_confirmed_indian_label_variants(rows: list[tuple[str, str, str, str]]) -> None:
+    report = extract_indian_cbc_pdf_bytes(_coordinate_pdf(rows))
+    assert [item.canonical_test_name for item in report.results] == [
+        "Hemoglobin",
+        "WBC",
+        "Platelets",
+    ]
+    assert [item.original_label for item in report.results] == [row[0] for row in rows]
+
+
+@pytest.mark.parametrize("unit", ["/cumm", "cumm"])
+def test_preserves_explicit_cumm_unit_spellings_for_wbc_and_platelets(unit: str) -> None:
+    rows = [
+        ("Haemoglobin", "13.4", "gm%", "12.0-15.5"),
+        ("Total Leucocyte Count", "6.8", unit, "4,000 - 11,000"),
+        ("Platelet Count", "245", unit, "150-450"),
+    ]
+    report = extract_indian_cbc_pdf_bytes(_coordinate_pdf(rows))
+    assert report.results[0].original_unit == "gm%"
+    assert report.results[1].original_unit == unit
+    assert report.results[2].original_unit == unit
+    assert report.results[1].original_reference_interval == "4,000 - 11,000"
+
+
+def test_preserves_confirmed_lakhs_per_cumm_platelet_unit() -> None:
+    rows = [
+        ("Haemoglobin", "13.4", "gm%", "12.0-15.5"),
+        ("Total Leukocyte Count", "6.8", "cumm", "4,000-11,000"),
+        ("Platelet Count", "245", "lakhs/cumm", "1.5-4.5"),
+    ]
+    report = extract_indian_cbc_pdf_bytes(_coordinate_pdf(rows))
+    assert report.results[2].original_unit == "lakhs/cumm"
+
+
+def test_accepts_singular_reference_header_and_flags_around_complete_ranges() -> None:
+    rows = [
+        ("Haemoglobin", "13.4", "gm%", "L 12.0 - 15.5"),
+        ("Total Leukocyte Count", "6.8", "/cumm", "4.0-11.0 H"),
+        ("Platelet Count", "245", "/cumm", "150 to 450"),
+    ]
+    headings = [("Investigation", 50), ("Result", 245), ("Unit", 345), ("Reference", 430)]
+    report = extract_indian_cbc_pdf_bytes(_coordinate_pdf(rows, headings))
+    first, second, third = report.results
+    assert first.original_reference_interval == "12.0 - 15.5"
+    assert first.original_report_flag == "L" and first.normalized_report_flag == "Low"
+    assert second.original_reference_interval == "4.0-11.0"
+    assert second.original_report_flag == "H" and second.normalized_report_flag == "High"
+    assert third.original_reference_interval == "150 to 450"
+    assert third.original_report_flag is None
+
+
+def test_reference_value_header_is_one_reference_column_not_a_second_result_column() -> None:
+    headings = [
+        ("Investigation", 50), ("Result", 245),
+        ("Unit", 345), ("Reference Value", 430),
+    ]
+    report = extract_indian_cbc_pdf_bytes(_coordinate_pdf(CORE_ROWS, headings))
+    assert [item.canonical_test_name for item in report.results] == [
+        "Hemoglobin",
+        "WBC",
+        "Platelets",
+    ]
+
+
+def test_rejects_a_range_with_a_missing_bound() -> None:
+    rows = [
+        ("Haemoglobin", "13.4", "g/dL", "L 12.0-"),
+        ("Total Leucocyte Count", "6.8", "10^9/L", "4.0-11.0"),
+        ("Platelet Count", "245", "10^9/L", "150-450"),
+    ]
+    with pytest.raises(ReportValidationError, match="ambiguous or incomplete"):
+        extract_indian_cbc_pdf_bytes(_coordinate_pdf(rows))
+
+
+def test_exact_label_mapping_prevents_substring_collisions() -> None:
+    rows = [
+        *CORE_ROWS,
+        ("Mean Corpuscular Hemoglobin", "27", "pg", "26-34"),
+        ("Mean Corpuscular Hemoglobin Concentration", "33", "g/dL", "31-36"),
+        ("Hemoglobin Index", "1", "pg", "0-2"),
+        ("Absolute Neutrophils", "2", "10^9/L", "1-7"),
+    ]
+    report = extract_indian_cbc_pdf_bytes(
+        _coordinate_pdf(rows, columns=(50, 500, 620, 740))
+    )
+    names = [item.canonical_test_name for item in report.results]
+    assert names.count("Hemoglobin") == 1
+    assert "Mean Corpuscular Hemoglobin" in names
+    assert "Mean Corpuscular Hemoglobin Concentration" in names
+    assert "Hemoglobin Index" not in names
+    assert "Neutrophils" not in names
+
+
+@pytest.mark.parametrize("missing", ["Hemoglobin", "WBC", "Platelets"])
+def test_rejects_three_or_more_rows_when_a_required_core_field_is_missing(missing: str) -> None:
+    rows = [row for row in CORE_ROWS if {
+        "Hemoglobin": "Hemoglobin",
+        "WBC": "Total WBC Count",
+        "Platelets": "Platelet Count",
+    }[missing] != row[0]]
+    rows.append(("Mean Corpuscular Hemoglobin", "27", "pg", "26-34"))
+    with pytest.raises(ReportValidationError, match="core fields are incomplete"):
+        extract_indian_cbc_pdf_bytes(_coordinate_pdf(rows))
+
+
+def test_rejects_missing_or_ambiguous_result_column_headers() -> None:
+    rows = CORE_ROWS
+    missing_result_header = [
+        ("Investigation", 50), ("Unit", 345), ("Reference Range", 430),
+    ]
+    duplicate_result_headers = [
+        ("Investigation", 50), ("Result", 220), ("Result", 290),
+        ("Unit", 380), ("Reference Range", 465),
+    ]
+    for headings in (missing_result_header, duplicate_result_headers):
+        with pytest.raises(ReportValidationError, match="recognizable CBC table header"):
+            extract_indian_cbc_pdf_bytes(_coordinate_pdf(rows, headings))

@@ -85,6 +85,7 @@ secrets.json
 *.log
 logs/
 tmp/
+scratch/
 temp/
 cache/
 .cache/
