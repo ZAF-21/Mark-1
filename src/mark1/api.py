@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 
 from .cbc import CbcReport, ReportValidationError, extract_cbc_report
 from .interpretation import CbcInterpretation, PatientContext, interpret_cbc
+from .indian_cbc.extraction import IndianCbcReport, extract_indian_cbc_pdf_bytes, to_legacy_cbc
 from .pdf_extraction import PdfTextExtractionError, extract_cbc_report_from_pdf_bytes
 
 
@@ -95,6 +96,13 @@ def _to_response(report: CbcReport) -> SyntheticCbcExtractionResponse:
 
 
 def _pdf_report(request: SyntheticCbcPdfExtractionRequest) -> CbcReport:
+    try:
+        return extract_cbc_report_from_pdf_bytes(_pdf_bytes(request))
+    except (PdfTextExtractionError, ReportValidationError) as error:
+        raise _request_error(str(error), "Use the documented synthetic CBC PDF format; do not use real patient data.") from error
+
+
+def _pdf_bytes(request: SyntheticCbcPdfExtractionRequest) -> bytes:
     if Path(request.file_name).suffix.lower() != ".pdf":
         raise _request_error("Only PDF files are supported by this endpoint.", "Use a synthetic, text-based PDF matching the documented CBC format.")
     if len(request.pdf_base64) > MAX_SYNTHETIC_PDF_BASE64_CHARACTERS:
@@ -105,10 +113,14 @@ def _pdf_report(request: SyntheticCbcPdfExtractionRequest) -> CbcReport:
         raise _request_error("The supplied PDF content is not valid base64.", "Select a valid synthetic PDF and try again.") from error
     if len(pdf_bytes) > MAX_SYNTHETIC_PDF_BYTES:
         raise _request_error("The decoded PDF exceeds the 20 MB demo limit.", "Use a smaller synthetic, text-based PDF.", status.HTTP_413_CONTENT_TOO_LARGE)
+    return pdf_bytes
+
+
+def _indian_cbc_report(request: SyntheticCbcPdfExtractionRequest) -> IndianCbcReport:
     try:
-        return extract_cbc_report_from_pdf_bytes(pdf_bytes)
+        return extract_indian_cbc_pdf_bytes(_pdf_bytes(request))
     except (PdfTextExtractionError, ReportValidationError) as error:
-        raise _request_error(str(error), "Use the documented synthetic CBC PDF format; do not use real patient data.") from error
+        raise _request_error(str(error), "Use a supported synthetic Indian CBC text-PDF; do not use real patient data.") from error
 
 
 def _request_error(message: str, action: str, status_code: int = status.HTTP_422_UNPROCESSABLE_CONTENT) -> HTTPException:
@@ -175,3 +187,14 @@ def extract_synthetic_cbc_pdf(
 def interpret_synthetic_cbc_pdf(request: SyntheticCbcPdfInterpretationRequest) -> CbcInterpretation:
     """Use the same extraction and interpretation services as text input."""
     return interpret_cbc(_pdf_report(request), request.context)
+
+
+@app.post("/v1/indian-cbc/pdf-extractions", response_model=IndianCbcReport)
+def extract_indian_cbc_pdf(request: SyntheticCbcPdfExtractionRequest) -> IndianCbcReport:
+    """Extract a supported synthetic Indian CBC layout without retaining the PDF."""
+    return _indian_cbc_report(request)
+
+
+@app.post("/v1/indian-cbc/pdf-interpretations", response_model=CbcInterpretation)
+def interpret_indian_cbc_pdf(request: SyntheticCbcPdfInterpretationRequest) -> CbcInterpretation:
+    return interpret_cbc(to_legacy_cbc(_indian_cbc_report(request)), request.context)

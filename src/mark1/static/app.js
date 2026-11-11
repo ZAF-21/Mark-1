@@ -12,6 +12,7 @@ const extractButton = document.querySelector("#extract-button");
 const emptyState = document.querySelector("#empty-state");
 const resultContent = document.querySelector("#result-content");
 const errorState = document.querySelector("#error-state");
+const pdfLayout = document.querySelector("#pdf-layout");
 
 function showMode(mode) {
   state.mode = mode;
@@ -95,6 +96,10 @@ function renderResult(data) {
   resultContent.classList.remove("hidden");
 }
 
+function renderIndianResult(data) {
+  renderResult({ laboratory_name: data.laboratory_name || "Laboratory report", limitation: "Layout-aware extraction; confirm any uncertain field before relying on it.", results: data.results.map((item) => ({ test_name: `${item.canonical_test_name} (${item.original_label})`, value: item.value, unit: item.original_unit, reference_interval: item.original_reference_interval, report_flag: `${item.original_report_flag || "No flag"} · confidence ${Math.round(item.extraction_confidence * 100)}%`, source_line: item.page_number })) });
+}
+
 async function readPdfAsBase64(file) {
   const dataUrl = await new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -117,20 +122,20 @@ async function submit() {
     } else {
       if (!state.file) throw new Error("Choose a synthetic text-based PDF first.");
       if (state.file.size > 20 * 1024 * 1024) throw new Error("The selected PDF exceeds the 20 MB limit.");
-      endpoint = "/v1/synthetic/cbc/pdf-extractions";
+      endpoint = pdfLayout.value === "indian" ? "/v1/indian-cbc/pdf-extractions" : "/v1/synthetic/cbc/pdf-extractions";
       body = { file_name: state.file.name, pdf_base64: await readPdfAsBase64(state.file) };
     }
     const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const data = await response.json();
     if (!response.ok) throw new Error(data.detail?.message || "The request could not be processed.", { cause: data.detail?.action });
-    renderResult(data);
+    if (state.mode === "pdf" && pdfLayout.value === "indian") renderIndianResult(data); else renderResult(data);
     if (state.mode === "text") {
       const interpretationResponse = await fetch("/v1/synthetic/cbc/interpretations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ report_text: textArea.value }) });
       const interpretation = await interpretationResponse.json();
       if (!interpretationResponse.ok) throw new Error(interpretation.detail?.message || "The explanation could not be generated.");
       renderInterpretation(interpretation);
     } else {
-      const interpretationResponse = await fetch("/v1/synthetic/cbc/pdf-interpretations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file_name: state.file.name, pdf_base64: await readPdfAsBase64(state.file) }) });
+      const interpretationResponse = await fetch(pdfLayout.value === "indian" ? "/v1/indian-cbc/pdf-interpretations" : "/v1/synthetic/cbc/pdf-interpretations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file_name: state.file.name, pdf_base64: await readPdfAsBase64(state.file) }) });
       const interpretation = await interpretationResponse.json();
       if (!interpretationResponse.ok) throw new Error(interpretation.detail?.message || "The explanation could not be generated.");
       renderInterpretation(interpretation);
