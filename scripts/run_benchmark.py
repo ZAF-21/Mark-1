@@ -227,7 +227,7 @@ def _table(results: list[CaseResult]) -> str:
             f"{r.rows_missed}/{r.rows_expected}", rejected, str(r.rows_extra), str(len(r.patient_detail_leaks)),
         ))
     widths = [max(len(line[i]) for line in lines) for i in range(len(header))]
-    return "\n".join("  ".join(cell.ljust(width) for cell, width in zip(line, widths)) for line in lines)
+    return "\n".join("  ".join(cell.ljust(width) for cell, width in zip(line, widths, strict=True)) for line in lines)
 
 
 def summarize(results: list[CaseResult]) -> dict:

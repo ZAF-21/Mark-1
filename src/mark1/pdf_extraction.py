@@ -13,9 +13,24 @@ import fitz
 from .cbc import extract_cbc_report
 from .schema import LabReport
 
+MAX_PDF_PAGES = 10
+
 
 class PdfTextExtractionError(ValueError):
     """Raised when a PDF cannot provide trustworthy machine-readable text."""
+
+
+def check_page_count(document: fitz.Document) -> None:
+    """Refuse documents over the page cap before any page content is read.
+
+    Opening a PDF only reads its cross-reference table; page text is not parsed
+    until a page is loaded. Callers must run this check before touching pages.
+    """
+    if document.page_count > MAX_PDF_PAGES:
+        raise PdfTextExtractionError(
+            f"The PDF has more than {MAX_PDF_PAGES} pages. Provide a CBC report of "
+            f"{MAX_PDF_PAGES} pages or fewer."
+        )
 
 
 def extract_text_from_pdf(path: Path) -> str:
@@ -36,6 +51,7 @@ def extract_text_from_pdf(path: Path) -> str:
             "The PDF could not be opened safely. Provide a valid, text-based PDF."
         ) from error
 
+
 def extract_text_from_pdf_bytes(pdf_bytes: bytes) -> str:
     """Return selectable text from in-memory PDF bytes without storing them."""
     if not pdf_bytes:
@@ -51,6 +67,7 @@ def extract_text_from_pdf_bytes(pdf_bytes: bytes) -> str:
 
 
 def _extract_text_from_document(document: fitz.Document) -> str:
+    check_page_count(document)
     page_text = [page.get_text("text").strip() for page in document]
     text = "\n".join(fragment for fragment in page_text if fragment).strip()
     if not text:

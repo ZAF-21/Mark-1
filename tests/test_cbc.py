@@ -1,11 +1,10 @@
 from __future__ import annotations
 
+import unittest
 from decimal import Decimal
 from pathlib import Path
-import unittest
 
 from mark1 import ReportValidationError, extract_cbc_report
-
 
 FIXTURE_PATH = Path(__file__).parent / "fixtures" / "synthetic_cbc.txt"
 

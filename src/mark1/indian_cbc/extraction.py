@@ -12,6 +12,7 @@ from decimal import Decimal
 
 import fitz
 
+from ..pdf_extraction import PdfTextExtractionError, check_page_count
 from ..schema import LabReport, LabResult
 from ..validation import (
     FLAG_MAP,
@@ -23,7 +24,6 @@ from ..validation import (
     validate_report,
     validate_result,
 )
-from ..pdf_extraction import PdfTextExtractionError
 
 LABELS = {
     "hb": "Hemoglobin", "hemoglobin": "Hemoglobin", "hemoglobin hb": "Hemoglobin",
@@ -93,6 +93,7 @@ def extract_indian_cbc_pdf_bytes(pdf_bytes: bytes) -> LabReport:
         raise PdfTextExtractionError("The PDF is empty.")
     try:
         with fitz.open(stream=pdf_bytes, filetype="pdf") as document:
+            check_page_count(document)
             rows = _rows(document)
     except (fitz.FileDataError, RuntimeError) as error:
         raise PdfTextExtractionError("The PDF could not be opened safely.") from error
@@ -253,7 +254,7 @@ def _unit_tokens(words: list[tuple], canonical: str) -> list[str]:
     tokens: list[str] = []
     consumed: set[int] = set()
     # PyMuPDF may separate a slash-prefixed denominator into a second word.
-    for index, (first, second) in enumerate(zip(ordered, ordered[1:])):
+    for index, (first, second) in enumerate(zip(ordered, ordered[1:], strict=False)):
         combined = f"{first[4]}{second[4]}"
         if is_allowed_unit(combined, canonical):
             tokens.append(combined)
@@ -360,5 +361,21 @@ def _lab_result(
     )
 
 
+LABORATORY_NAME_LINES = 3
+
+
 def _laboratory_name(rows: list[_WordRow]) -> str | None:
-    return next((row.text for row in rows if row.page_number == 1 and "laboratory" in row.text.casefold()), None)
+    """Take the laboratory name only from the letterhead.
+
+    Only the first three lines of page 1 are considered, and a line with any
+    digit is skipped: addresses, phone numbers, registration numbers and
+    patient banners are not laboratory names.
+    """
+    letterhead = [row for row in rows if row.page_number == 1][:LABORATORY_NAME_LINES]
+    return next(
+        (
+            row.text for row in letterhead
+            if "laboratory" in row.text.casefold() and not any(character.isdigit() for character in row.text)
+        ),
+        None,
+    )

@@ -7,7 +7,6 @@ import pytest
 
 from mark1 import PdfTextExtractionError, ReportValidationError, extract_cbc_report_from_pdf
 
-
 FIXTURE_TEXT = (Path(__file__).parent / "fixtures" / "synthetic_cbc.txt").read_text(
     encoding="utf-8"
 )

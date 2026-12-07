@@ -4,7 +4,6 @@ import fitz
 import pytest
 
 from mark1 import ReportValidationError
-
 from mark1.indian_cbc import extract_indian_cbc_pdf_bytes
 from mark1.interpretation import interpret_cbc
 
@@ -388,3 +387,34 @@ def test_signed_value_text_is_rejected_by_the_shared_rules() -> None:
     rows = [("Hemoglobin", "+13.4", "g/dL", "12.0-15.5"), *UNFLAGGED_ROWS[1:]]
     with pytest.raises(ReportValidationError, match="does not match its printed text"):
         extract_indian_cbc_pdf_bytes(_coordinate_pdf(rows))
+
+
+def _delimited_pdf(header_lines: list[str]) -> bytes:
+    rows = [
+        "Hb | 13.4 | g/dL | 12.0-15.5 | Normal",
+        "TLC | 6.8 | 10^9/L | 4.0-11.0 | Normal",
+        "PLT | 245 | 10^9/L | 150-450 | Normal",
+    ]
+    document = fitz.open()
+    page = document.new_page()
+    for index, line in enumerate(header_lines + rows):
+        page.insert_text((72, 72 + index * 18), line, fontsize=11)
+    data = document.tobytes()
+    document.close()
+    return data
+
+
+@pytest.mark.parametrize(
+    ("header_lines", "expected"),
+    [
+        (["Example Diagnostic Laboratory", "Complete Blood Count"], "Example Diagnostic Laboratory"),
+        (["Complete Blood Count", "Haematology", "Example Diagnostic Laboratory"], "Example Diagnostic Laboratory"),
+        (["Complete Blood Count", "Haematology", "Department", "Example Diagnostic Laboratory"], None),
+        (["Laboratory Ref No 40213", "Complete Blood Count"], None),
+        (["12 Synthetic Road Laboratory Lane", "Example Diagnostic Laboratory"], "Example Diagnostic Laboratory"),
+    ],
+)
+def test_laboratory_name_comes_only_from_the_digit_free_letterhead(
+    header_lines: list[str], expected: str | None
+) -> None:
+    assert extract_indian_cbc_pdf_bytes(_delimited_pdf(header_lines)).laboratory_name == expected

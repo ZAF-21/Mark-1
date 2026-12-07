@@ -5,17 +5,18 @@ from pathlib import Path
 import fitz
 import pytest
 from fastapi import HTTPException
+from pydantic import ValidationError
 
 from mark1 import ReportValidationError, extract_cbc_report
 from mark1.api import (
     MAX_SYNTHETIC_PDF_BASE64_CHARACTERS,
+    CbcPdfAnalysisRequest,
+    SyntheticCbcAnalysisRequest,
     SyntheticCbcPdfExtractionRequest,
-    SyntheticCbcPdfInterpretationRequest,
+    analyze_cbc_pdf,
+    analyze_synthetic_cbc,
     extract_synthetic_cbc_pdf,
-    interpret_synthetic_cbc,
-    interpret_synthetic_cbc_pdf,
 )
-
 
 TEXT = (Path(__file__).parent / "fixtures" / "synthetic_cbc.txt").read_text(encoding="utf-8")
 
@@ -92,9 +93,8 @@ def test_rejects_unsupported_rows_and_duplicate_header() -> None:
 def test_pdf_rejects_invalid_base64_and_oversized_encoded_payload() -> None:
     with pytest.raises(HTTPException, match="valid base64"):
         extract_synthetic_cbc_pdf(SyntheticCbcPdfExtractionRequest(file_name="x.pdf", pdf_base64="%%%"))
-    with pytest.raises(HTTPException) as error:
-        extract_synthetic_cbc_pdf(SyntheticCbcPdfExtractionRequest(file_name="x.pdf", pdf_base64="A" * (MAX_SYNTHETIC_PDF_BASE64_CHARACTERS + 1)))
-    assert error.value.status_code == 413
+    with pytest.raises(ValidationError, match="pdf_base64"):
+        SyntheticCbcPdfExtractionRequest(file_name="x.pdf", pdf_base64="A" * (MAX_SYNTHETIC_PDF_BASE64_CHARACTERS + 1))
     with pytest.raises(HTTPException, match="could not be opened safely"):
         extract_synthetic_cbc_pdf(SyntheticCbcPdfExtractionRequest(file_name="x.pdf", pdf_base64="YWJj"))
 
@@ -103,7 +103,6 @@ def test_pdf_and_text_interpretation_have_matching_output() -> None:
     document = fitz.open(); page = document.new_page()
     for index, line in enumerate(TEXT.splitlines()): page.insert_text((72, 72 + index * 18), line, fontsize=11)
     encoded = base64.b64encode(document.tobytes()).decode("ascii"); document.close()
-    from mark1.api import SyntheticCbcInterpretationRequest
-    text_result = interpret_synthetic_cbc(SyntheticCbcInterpretationRequest(report_text=TEXT))
-    pdf_result = interpret_synthetic_cbc_pdf(SyntheticCbcPdfInterpretationRequest(file_name="x.pdf", pdf_base64=encoded))
-    assert text_result.model_dump() == pdf_result.model_dump()
+    text_result = analyze_synthetic_cbc(SyntheticCbcAnalysisRequest(report_text=TEXT))
+    pdf_result = analyze_cbc_pdf(CbcPdfAnalysisRequest(file_name="x.pdf", pdf_base64=encoded))
+    assert text_result.interpretation.model_dump() == pdf_result.interpretation.model_dump()

@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mark1"
+version = "0.1.0"
+description = "Synthetic-data-only CBC report extraction and explanation (M1)."
+readme = "README.md"
+requires-python = ">=3.11"
+# Runtime dependencies only. Lower bounds are the versions the project was
+# last tested with.
+dependencies = [
+    "fastapi>=0.162.1",
+    "pydantic>=2.14.3",
+    "PyMuPDF>=1.28.2",
+    "uvicorn>=0.54.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "httpx2>=2.18.1",  # used by fastapi.testclient in the API tests
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+mark1 = ["static/*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = [".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+# Existing code has long lines and a few one-line compound statements.
+# Re-enable these once that code has been reformatted.
+ignore = ["E501", "E701", "E702"]

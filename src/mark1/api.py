@@ -5,23 +5,26 @@ from __future__ import annotations
 import base64
 import binascii
 from pathlib import Path
+from typing import Literal
 
-from fastapi import FastAPI, HTTPException, status
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .cbc import extract_cbc_report
-from .interpretation import CbcInterpretation, PatientContext, interpret_cbc
 from .indian_cbc.extraction import extract_indian_cbc_pdf_bytes
+from .interpretation import CbcInterpretation, PatientContext, interpret_cbc
 from .pdf_extraction import PdfTextExtractionError, extract_cbc_report_from_pdf_bytes
 from .schema import LabReport
 from .validation import ReportValidationError
 
-
 STATIC_DIRECTORY = Path(__file__).parent / "static"
 MAX_SYNTHETIC_PDF_BYTES = 20 * 1024 * 1024
 MAX_SYNTHETIC_PDF_BASE64_CHARACTERS = 4 * ((MAX_SYNTHETIC_PDF_BYTES + 2) // 3)
+# Room for the JSON keys, the file name and the patient context around the PDF.
+MAX_REQUEST_BODY_BYTES = MAX_SYNTHETIC_PDF_BASE64_CHARACTERS + 64 * 1024
 
 
 class SyntheticCbcExtractionRequest(BaseModel):
@@ -33,15 +36,20 @@ class SyntheticCbcExtractionRequest(BaseModel):
 class SyntheticCbcPdfExtractionRequest(BaseModel):
     """A synthetic, text-based PDF sent as base64 and never stored by the API."""
 
-    file_name: str = Field(min_length=1)
-    pdf_base64: str = Field(min_length=1)
+    file_name: str = Field(min_length=1, max_length=255)
+    pdf_base64: str = Field(min_length=1, max_length=MAX_SYNTHETIC_PDF_BASE64_CHARACTERS)
 
 
-class SyntheticCbcInterpretationRequest(SyntheticCbcExtractionRequest):
+class SyntheticCbcAnalysisRequest(SyntheticCbcExtractionRequest):
+    """Synthetic text plus the context the user chose; nothing is read from the report."""
+
     context: PatientContext = Field(default_factory=PatientContext)
 
 
-class SyntheticCbcPdfInterpretationRequest(SyntheticCbcPdfExtractionRequest):
+class CbcPdfAnalysisRequest(SyntheticCbcPdfExtractionRequest):
+    """One PDF upload that is both extracted and explained in a single request."""
+
+    layout: Literal["synthetic", "indian"] = "synthetic"
     context: PatientContext = Field(default_factory=PatientContext)
 
 
@@ -55,6 +63,13 @@ class LabExtractionResponse(LabReport):
     )
 
 
+class CbcAnalysisResponse(BaseModel):
+    """The extracted report and its explanation, from one upload."""
+
+    report: LabExtractionResponse
+    interpretation: CbcInterpretation
+
+
 app = FastAPI(
     title="Mark 1",
     version="0.1.0",
@@ -65,9 +80,40 @@ app = FastAPI(
 )
 app.mount("/static", StaticFiles(directory=STATIC_DIRECTORY), name="static")
 
+# Privacy rule for this module: never log a request body, a decoded PDF, or
+# text extracted from a report. Errors returned to the client must not echo
+# the submitted content either.
+
+
+@app.middleware("http")
+async def reject_oversized_bodies(request: Request, call_next):
+    """Refuse a declared oversized body before it is read or parsed as JSON."""
+    declared = request.headers.get("content-length")
+    if declared is not None and declared.isdigit() and int(declared) > MAX_REQUEST_BODY_BYTES:
+        return JSONResponse(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            content={"detail": {"message": "The request exceeds the 20 MB demo limit.", "action": "Use a smaller synthetic, text-based PDF."}},
+        )
+    return await call_next(request)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_without_input(request: Request, error: RequestValidationError) -> JSONResponse:
+    """Report which field failed without echoing the submitted value back."""
+    errors = [{"loc": item.get("loc"), "type": item.get("type"), "msg": item.get("msg")} for item in error.errors()]
+    too_large = any(item["type"] == "string_too_long" and item["loc"][-1] == "pdf_base64" for item in errors)
+    return JSONResponse(
+        status_code=status.HTTP_413_CONTENT_TOO_LARGE if too_large else status.HTTP_422_UNPROCESSABLE_CONTENT,
+        content={"detail": errors},
+    )
+
 
 def _to_response(report: LabReport) -> LabExtractionResponse:
     return LabExtractionResponse.model_validate(report.model_dump())
+
+
+def _analysis(report: LabReport, context: PatientContext) -> CbcAnalysisResponse:
+    return CbcAnalysisResponse(report=_to_response(report), interpretation=interpret_cbc(report, context))
 
 
 def _pdf_report(request: SyntheticCbcPdfExtractionRequest) -> LabReport:
@@ -136,14 +182,14 @@ def extract_synthetic_cbc(
     return _to_response(report)
 
 
-@app.post("/v1/synthetic/cbc/interpretations", response_model=CbcInterpretation)
-def interpret_synthetic_cbc(request: SyntheticCbcInterpretationRequest) -> CbcInterpretation:
-    """Return a source-traceable, non-diagnostic explanation for synthetic CBC text."""
+@app.post("/v1/synthetic/cbc/analyses", response_model=CbcAnalysisResponse)
+def analyze_synthetic_cbc(request: SyntheticCbcAnalysisRequest) -> CbcAnalysisResponse:
+    """Extract synthetic CBC text and explain it in one request."""
     try:
         report = extract_cbc_report(request.report_text)
     except ReportValidationError as error:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail={"message": str(error), "action": "Provide the documented synthetic CBC format; do not use real patient data."}) from error
-    return interpret_cbc(report, request.context)
+        raise _request_error(str(error), "Provide the documented synthetic CBC format; do not use real patient data.") from error
+    return _analysis(report, request.context)
 
 
 @app.post(
@@ -158,18 +204,14 @@ def extract_synthetic_cbc_pdf(
     return _to_response(_pdf_report(request))
 
 
-@app.post("/v1/synthetic/cbc/pdf-interpretations", response_model=CbcInterpretation)
-def interpret_synthetic_cbc_pdf(request: SyntheticCbcPdfInterpretationRequest) -> CbcInterpretation:
-    """Use the same extraction and interpretation services as text input."""
-    return interpret_cbc(_pdf_report(request), request.context)
-
-
 @app.post("/v1/indian-cbc/pdf-extractions", response_model=LabExtractionResponse)
 def extract_indian_cbc_pdf(request: SyntheticCbcPdfExtractionRequest) -> LabExtractionResponse:
     """Extract a supported synthetic Indian CBC layout without retaining the PDF."""
     return _to_response(_indian_cbc_report(request))
 
 
-@app.post("/v1/indian-cbc/pdf-interpretations", response_model=CbcInterpretation)
-def interpret_indian_cbc_pdf(request: SyntheticCbcPdfInterpretationRequest) -> CbcInterpretation:
-    return interpret_cbc(_indian_cbc_report(request), request.context)
+@app.post("/v1/cbc/pdf-analyses", response_model=CbcAnalysisResponse)
+def analyze_cbc_pdf(request: CbcPdfAnalysisRequest) -> CbcAnalysisResponse:
+    """Extract and explain one uploaded PDF, so the client sends it only once."""
+    report = _indian_cbc_report(request) if request.layout == "indian" else _pdf_report(request)
+    return _analysis(report, request.context)

@@ -6,4 +6,6 @@ The earlier explicit pipe-delimited synthetic format remains supported. Both for
 
 Rows with multiple numeric result candidates, missing units or ranges, unsupported units, malformed values, or ambiguous labels are rejected. Units are checked against an explicit allow-list per canonical test (`SUPPORTED_UNITS` in `mark1/validation.py`), so a unit that is valid for one test, such as `fl` for MCV, is rejected for another, such as Hemoglobin. The report must contain Hemoglobin, WBC, and Platelets. No units are converted, ranges are not replaced, and absent flags are not inferred. When a row has a `Normal`, `High` or `Low` flag, it must agree with that row's own reference range, or extraction fails with a `ReportValidationError`; absent and `Borderline` flags are not checked.
 
+The laboratory name is taken only from the first three lines of page 1, from the first such line that contains "laboratory" and no digits. Anything else (an address, a reference number, a "Collected at" banner further down) leaves `laboratory_name` empty. PDFs over 10 pages are refused before any page is read.
+
 This remains a narrow synthetic development parser. It does not support arbitrary laboratory reports, scanned PDFs, OCR, or clinical validation.

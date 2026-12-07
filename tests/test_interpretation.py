@@ -3,7 +3,6 @@ from pathlib import Path
 from mark1 import extract_cbc_report
 from mark1.interpretation import PatientContext, interpret_cbc
 
-
 FIXTURE = Path(__file__).parent / "fixtures" / "synthetic_cbc.txt"
 
 

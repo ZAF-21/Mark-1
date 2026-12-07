@@ -1,43 +1,52 @@
 # Mark 1 Roadmap
 
-## Current milestone: M0 — Product and safety foundation
+## Status at a glance
 
-**Status:** In progress. The project has repository and local-development setup, but no application implementation has started.
+| Milestone | Status |
+| --- | --- |
+| M0 — Product and safety foundation | Documentation done; the approvals in its exit criteria are not yet recorded. |
+| M1 — Narrow vertical slice with synthetic data | **In progress.** Most build work is done; see below. |
+| M2–M4 | Not started. |
+
+## M0 — Product and safety foundation
+
+**Status:** Documentation done, approvals outstanding.
 
 **Objective:** Convert the product vision into reviewed boundaries, measurable safety requirements, and an implementation-ready plan without processing real patient documents.
 
-**Completed (reported):**
+**Done:**
 
-- Python, virtual environment, Git, Node.js/npm, VS Code, and relevant Python extensions installed.
-- Codex CLI installed and authenticated.
-- GitHub repository created and an initial commit pushed.
-- An `AGENTS.md` file created in the repository (not available in the supplied workspace for this review).
+- Local development setup, Git repository and `AGENTS.md` contributor guide.
+- Product vision, proposed architecture, initial scope and non-goals documented.
+- Privacy assumptions documented in [the privacy design](PRIVACY_DESIGN.md).
 
-**M0 deliverables:**
+**Still open:**
 
-- Product vision documented.
-- Proposed modular architecture and open technical decisions documented.
-- Initial scope and explicit non-goals recorded.
-- `AGENTS.md` reviewed once the actual repository is available.
-- Risk register and clinical-governance owner defined.
-- First supported-report specification and synthetic evaluation plan approved.
-
-**Exit criteria:** A qualified owner approves the initial report type, source/evidence policy, privacy assumptions, escalation-policy work plan, and the next milestone's acceptance criteria.
+- Risk register and a named clinical-governance owner.
+- Approval of the initial report type, evidence-source policy, privacy assumptions and escalation-policy work plan.
 
 ## M1 — Narrow vertical slice with synthetic data
 
 **Goal:** Demonstrate a safe, testable end-to-end path for one narrowly defined report subtype using only synthetic or appropriately reviewed fixtures.
 
-**Candidate scope:** One machine-readable CBC report format, subject to approval.
+**Scope:** Machine-readable CBC reports: one synthetic text format, the same format in a text-based PDF, and a small set of Indian CBC table layouts in text-based PDFs.
 
-**Work:**
+**Status:** In progress.
 
-- Establish repository layout, local developer instructions, linting/formatting, and automated tests only after approval.
-- Define typed schemas for documents, extracted measurements, source locations, confidence, and explanation results.
-- Build deterministic PDF text extraction for the selected synthetic format.
-- Implement explicit extraction validation and user-visible uncertainty states.
-- Render a non-diagnostic, template-led explanation of extracted values and report-provided ranges.
-- Create fixtures and tests for valid, incomplete, malformed, and ambiguous reports.
+**Done:**
+
+- Repository layout, developer instructions, `pyproject.toml`, ruff, pytest, and a GitHub Actions workflow running both.
+- Shared typed `LabReport`/`LabResult` schema with source locations ([schema](LAB_REPORT_SCHEMA.md)) and one set of validation rules for every reader.
+- Deterministic text extraction from text-based PDFs, in memory only, capped at 20 MB and 10 pages. Scanned PDFs are refused.
+- Validation that refuses unsupported units, malformed values, and flags that contradict the report's own range, shown to the user as extraction errors.
+- Non-diagnostic, template-led explanation of report flags, returned with the extraction from one request.
+- Unit tests for valid, incomplete, malformed and ambiguous reports, and a 14-case synthetic benchmark with a patient-detail leak test.
+
+**Still open:**
+
+- Clinical review of the explanation templates and sign-off on the evidence sources.
+- Raising benchmark accuracy on the layouts it currently misses (run `python scripts/run_benchmark.py`).
+- Explicit confidence and user confirmation for uncertain rows; today an uncertain report is refused as a whole.
 
 **Acceptance criteria:**
 
@@ -88,9 +97,4 @@ Each increment requires new fixtures, extraction benchmarks, clinical review, an
 
 ## Next development milestone
 
-Proceed to **M0 completion**, not application implementation. The immediate next step is a short design-review session to approve a single initial report subtype (recommended: a machine-readable synthetic CBC format), identify the clinical reviewer and evidence-source policy, and define the safety/evaluation acceptance criteria for M1.
-
-Once those decisions are approved, M1 can begin with a deliberately narrow, synthetic-data-only vertical slice.
-
-
-
+Finish **M1**: close the open items above, and record the M0 approvals that M1's acceptance depends on. M2 starts only after that.
