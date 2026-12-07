@@ -23,7 +23,7 @@ from ..validation import (
     validate_report,
     validate_result,
 )
-from ..pdf_extraction import PdfTextExtractionError
+from ..pdf_extraction import PdfTextExtractionError, check_page_count
 
 LABELS = {
     "hb": "Hemoglobin", "hemoglobin": "Hemoglobin", "hemoglobin hb": "Hemoglobin",
@@ -93,6 +93,7 @@ def extract_indian_cbc_pdf_bytes(pdf_bytes: bytes) -> LabReport:
         raise PdfTextExtractionError("The PDF is empty.")
     try:
         with fitz.open(stream=pdf_bytes, filetype="pdf") as document:
+            check_page_count(document)
             rows = _rows(document)
     except (fitz.FileDataError, RuntimeError) as error:
         raise PdfTextExtractionError("The PDF could not be opened safely.") from error
