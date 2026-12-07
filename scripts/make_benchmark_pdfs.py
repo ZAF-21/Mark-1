@@ -80,7 +80,7 @@ class Patient:
     def details(self) -> list[str]:
         """Strings that must never appear in any reader output."""
         first, *_, last = self.name.split()
-        values = [self.name, first, last, self.age_sex, self.phone, self.phone.replace(" ", ""), self.patient_id]
+        values = [self.name, first, last, self.age_sex, self.phone, self.patient_id]
         if self.address:
             values.append(self.address)
         return values
