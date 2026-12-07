@@ -54,6 +54,14 @@
             <select id="pdf-layout"><option value="synthetic">Original synthetic CBC layout</option><option value="indian">Indian CBC layout (synthetic, text-based)</option></select>
           </div>
 
+          <label for="age-group">Age band <small>(chosen by you; never read from the report)</small></label>
+          <select id="age-group">
+            <option value="not_provided">Prefer not to say</option>
+            <option value="child">Child</option>
+            <option value="adult">Adult</option>
+            <option value="older_adult">Older adult</option>
+          </select>
+
           <button id="extract-button" class="primary-button" type="button">Extract structured fields <span>→</span></button>
           <p class="support-link"><a href="/docs" target="_blank" rel="noreferrer">View API documentation</a></p>
         </article>

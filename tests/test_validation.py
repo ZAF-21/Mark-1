@@ -10,11 +10,12 @@ from pydantic import ValidationError
 from mark1 import ReportValidationError, extract_cbc_report
 from mark1.api import (
     MAX_SYNTHETIC_PDF_BASE64_CHARACTERS,
+    CbcPdfAnalysisRequest,
+    SyntheticCbcAnalysisRequest,
     SyntheticCbcPdfExtractionRequest,
-    SyntheticCbcPdfInterpretationRequest,
+    analyze_cbc_pdf,
+    analyze_synthetic_cbc,
     extract_synthetic_cbc_pdf,
-    interpret_synthetic_cbc,
-    interpret_synthetic_cbc_pdf,
 )
 
 
@@ -103,7 +104,6 @@ def test_pdf_and_text_interpretation_have_matching_output() -> None:
     document = fitz.open(); page = document.new_page()
     for index, line in enumerate(TEXT.splitlines()): page.insert_text((72, 72 + index * 18), line, fontsize=11)
     encoded = base64.b64encode(document.tobytes()).decode("ascii"); document.close()
-    from mark1.api import SyntheticCbcInterpretationRequest
-    text_result = interpret_synthetic_cbc(SyntheticCbcInterpretationRequest(report_text=TEXT))
-    pdf_result = interpret_synthetic_cbc_pdf(SyntheticCbcPdfInterpretationRequest(file_name="x.pdf", pdf_base64=encoded))
-    assert text_result.model_dump() == pdf_result.model_dump()
+    text_result = analyze_synthetic_cbc(SyntheticCbcAnalysisRequest(report_text=TEXT))
+    pdf_result = analyze_cbc_pdf(CbcPdfAnalysisRequest(file_name="x.pdf", pdf_base64=encoded))
+    assert text_result.interpretation.model_dump() == pdf_result.interpretation.model_dump()

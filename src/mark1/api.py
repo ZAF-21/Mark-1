@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import binascii
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
@@ -40,11 +41,16 @@ class SyntheticCbcPdfExtractionRequest(BaseModel):
     pdf_base64: str = Field(min_length=1, max_length=MAX_SYNTHETIC_PDF_BASE64_CHARACTERS)
 
 
-class SyntheticCbcInterpretationRequest(SyntheticCbcExtractionRequest):
+class SyntheticCbcAnalysisRequest(SyntheticCbcExtractionRequest):
+    """Synthetic text plus the context the user chose; nothing is read from the report."""
+
     context: PatientContext = Field(default_factory=PatientContext)
 
 
-class SyntheticCbcPdfInterpretationRequest(SyntheticCbcPdfExtractionRequest):
+class CbcPdfAnalysisRequest(SyntheticCbcPdfExtractionRequest):
+    """One PDF upload that is both extracted and explained in a single request."""
+
+    layout: Literal["synthetic", "indian"] = "synthetic"
     context: PatientContext = Field(default_factory=PatientContext)
 
 
@@ -56,6 +62,13 @@ class LabExtractionResponse(LabReport):
         "Synthetic CBC extraction only. This response is not a medical "
         "interpretation, diagnosis, or urgency assessment."
     )
+
+
+class CbcAnalysisResponse(BaseModel):
+    """The extracted report and its explanation, from one upload."""
+
+    report: LabExtractionResponse
+    interpretation: CbcInterpretation
 
 
 app = FastAPI(
@@ -98,6 +111,10 @@ async def validation_error_without_input(request: Request, error: RequestValidat
 
 def _to_response(report: LabReport) -> LabExtractionResponse:
     return LabExtractionResponse.model_validate(report.model_dump())
+
+
+def _analysis(report: LabReport, context: PatientContext) -> CbcAnalysisResponse:
+    return CbcAnalysisResponse(report=_to_response(report), interpretation=interpret_cbc(report, context))
 
 
 def _pdf_report(request: SyntheticCbcPdfExtractionRequest) -> LabReport:
@@ -166,14 +183,14 @@ def extract_synthetic_cbc(
     return _to_response(report)
 
 
-@app.post("/v1/synthetic/cbc/interpretations", response_model=CbcInterpretation)
-def interpret_synthetic_cbc(request: SyntheticCbcInterpretationRequest) -> CbcInterpretation:
-    """Return a source-traceable, non-diagnostic explanation for synthetic CBC text."""
+@app.post("/v1/synthetic/cbc/analyses", response_model=CbcAnalysisResponse)
+def analyze_synthetic_cbc(request: SyntheticCbcAnalysisRequest) -> CbcAnalysisResponse:
+    """Extract synthetic CBC text and explain it in one request."""
     try:
         report = extract_cbc_report(request.report_text)
     except ReportValidationError as error:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail={"message": str(error), "action": "Provide the documented synthetic CBC format; do not use real patient data."}) from error
-    return interpret_cbc(report, request.context)
+        raise _request_error(str(error), "Provide the documented synthetic CBC format; do not use real patient data.") from error
+    return _analysis(report, request.context)
 
 
 @app.post(
@@ -188,18 +205,14 @@ def extract_synthetic_cbc_pdf(
     return _to_response(_pdf_report(request))
 
 
-@app.post("/v1/synthetic/cbc/pdf-interpretations", response_model=CbcInterpretation)
-def interpret_synthetic_cbc_pdf(request: SyntheticCbcPdfInterpretationRequest) -> CbcInterpretation:
-    """Use the same extraction and interpretation services as text input."""
-    return interpret_cbc(_pdf_report(request), request.context)
-
-
 @app.post("/v1/indian-cbc/pdf-extractions", response_model=LabExtractionResponse)
 def extract_indian_cbc_pdf(request: SyntheticCbcPdfExtractionRequest) -> LabExtractionResponse:
     """Extract a supported synthetic Indian CBC layout without retaining the PDF."""
     return _to_response(_indian_cbc_report(request))
 
 
-@app.post("/v1/indian-cbc/pdf-interpretations", response_model=CbcInterpretation)
-def interpret_indian_cbc_pdf(request: SyntheticCbcPdfInterpretationRequest) -> CbcInterpretation:
-    return interpret_cbc(_indian_cbc_report(request), request.context)
+@app.post("/v1/cbc/pdf-analyses", response_model=CbcAnalysisResponse)
+def analyze_cbc_pdf(request: CbcPdfAnalysisRequest) -> CbcAnalysisResponse:
+    """Extract and explain one uploaded PDF, so the client sends it only once."""
+    report = _indian_cbc_report(request) if request.layout == "indian" else _pdf_report(request)
+    return _analysis(report, request.context)
