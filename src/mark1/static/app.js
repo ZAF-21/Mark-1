@@ -97,7 +97,7 @@ function renderResult(data) {
 }
 
 function renderIndianResult(data) {
-  renderResult({ laboratory_name: data.laboratory_name || "Laboratory report", limitation: "Layout-aware extraction; confirm any uncertain field before relying on it.", results: data.results.map((item) => ({ test_name: `${item.canonical_test_name} (${item.original_label})`, value: item.value, unit: item.original_unit, reference_interval: item.original_reference_interval, report_flag: `${item.original_report_flag || "No flag"} · confidence ${Math.round(item.extraction_confidence * 100)}%`, source_line: item.page_number })) });
+  renderResult({ laboratory_name: data.laboratory_name || "Laboratory report", limitation: "Layout-aware extraction; confirm any uncertain field before relying on it.", results: data.results.map((item) => ({ test_name: `${item.canonical_test_name} (${item.original_label})`, value: item.value, unit: item.original_unit, reference_interval: item.original_reference_interval, report_flag: item.original_report_flag || "No flag", source_line: item.page_number })) });
 }
 
 async function readPdfAsBase64(file) {

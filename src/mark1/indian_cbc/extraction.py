@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
 import fitz
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from ..cbc import CbcReport, CbcResult, ReportValidationError
 from ..pdf_extraction import PdfTextExtractionError
@@ -79,7 +79,6 @@ class IndianCbcResult(BaseModel):
     page_number: int
     source_text: str
     source_bbox: tuple[float, float, float, float]
-    extraction_confidence: float = Field(ge=0, le=1)
     extraction_method: str = "pymupdf_words_v2_columns"
 
 
@@ -88,7 +87,6 @@ class IndianCbcReport(BaseModel):
     document_type: str = "indian_cbc"
     laboratory_name: str | None = None
     results: list[IndianCbcResult]
-    classification_confidence: float = Field(ge=0, le=1)
     parser: str = "indian_cbc_layout_v2"
 
 
@@ -165,14 +163,12 @@ def extract_indian_cbc_pdf_bytes(pdf_bytes: bytes) -> IndianCbcReport:
         raise ReportValidationError("The supported CBC core fields are incomplete; manual confirmation is required.")
     if len(set(names)) != len(names):
         raise ReportValidationError("Duplicate canonical CBC parameters were found; manual confirmation is required.")
-    return IndianCbcReport(laboratory_name=_laboratory_name(rows), results=results, classification_confidence=0.9)
+    return IndianCbcReport(laboratory_name=_laboratory_name(rows), results=results)
 
 
 def to_legacy_cbc(report: IndianCbcReport) -> CbcReport:
-    """Adapt only confidently extracted core parameters to the legacy interpreter."""
+    """Adapt the validated core parameters to the legacy interpreter."""
     core = [item for item in report.results if item.canonical_test_name in {"Hemoglobin", "WBC", "Platelets"}]
-    if any(item.extraction_confidence < 0.9 for item in core):
-        raise ReportValidationError("CBC extraction confidence is insufficient for interpretation.")
     return CbcReport(report.laboratory_name or "Laboratory report", tuple(CbcResult(item.canonical_test_name, Decimal(item.value.replace(",", "")), item.original_unit, item.original_reference_interval, item.normalized_report_flag, 0) for item in core))
 
 
@@ -375,7 +371,6 @@ def _parse_row(row: _WordRow, layout: _TableLayout) -> IndianCbcResult | None:
         page_number=row.page_number,
         source_text=row.text,
         source_bbox=row.bbox,
-        extraction_confidence=0.95,
     )
 
 
@@ -398,7 +393,7 @@ def _parse_delimited_row(row: _WordRow) -> IndianCbcResult | None:
     parsed_range, interval_flag = parsed_interval
     if interval_flag:
         return None
-    return IndianCbcResult(canonical_test_name=canonical, original_label=label, value=value, original_unit=unit, original_reference_interval=parsed_range, original_report_flag=flag, normalized_report_flag=FLAG_MAP[flag.casefold()], page_number=row.page_number, source_text=row.text, source_bbox=row.bbox, extraction_confidence=0.95)
+    return IndianCbcResult(canonical_test_name=canonical, original_label=label, value=value, original_unit=unit, original_reference_interval=parsed_range, original_report_flag=flag, normalized_report_flag=FLAG_MAP[flag.casefold()], page_number=row.page_number, source_text=row.text, source_bbox=row.bbox)
 
 
 def _laboratory_name(rows: list[_WordRow]) -> str | None:

@@ -18,7 +18,7 @@ def test_extracts_normalizes_and_preserves_indian_style_rows() -> None:
     report = extract_indian_cbc_pdf_bytes(_pdf_bytes())
     assert {item.canonical_test_name for item in report.results} >= {"Hemoglobin", "WBC", "Platelets", "Neutrophils"}
     item = next(item for item in report.results if item.canonical_test_name == "Hemoglobin")
-    assert item.original_label == "Hb" and item.extraction_confidence == 0.95
+    assert item.original_label == "Hb"
 
 
 def test_adapts_confident_core_fields_to_existing_interpreter_contract() -> None:
@@ -305,3 +305,17 @@ def test_rejects_a_platelet_unit_that_belongs_to_another_test() -> None:
     rows = [*UNFLAGGED_ROWS[:2], ("Platelet Count", "245", "g/dL", "150-450")]
     with pytest.raises(ReportValidationError, match="ambiguous or incomplete|core fields are incomplete"):
         extract_indian_cbc_pdf_bytes(_coordinate_pdf(rows))
+
+
+def test_report_carries_no_hardcoded_confidence_scores() -> None:
+    report = extract_indian_cbc_pdf_bytes(_pdf_bytes())
+    dumped = report.model_dump()
+    assert "classification_confidence" not in dumped
+    assert all("extraction_confidence" not in item for item in dumped["results"])
+
+
+def test_demo_ui_does_not_display_a_confidence_score() -> None:
+    from pathlib import Path
+
+    app_js = (Path(__file__).parents[1] / "src" / "mark1" / "static" / "app.js").read_text(encoding="utf-8")
+    assert "confidence" not in app_js.casefold()
