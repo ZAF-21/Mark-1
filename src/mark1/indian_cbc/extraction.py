@@ -159,7 +159,7 @@ def to_legacy_cbc(report: IndianCbcReport) -> CbcReport:
     core = [item for item in report.results if item.canonical_test_name in {"Hemoglobin", "WBC", "Platelets"}]
     if any(item.extraction_confidence < 0.9 for item in core):
         raise ReportValidationError("CBC extraction confidence is insufficient for interpretation.")
-    return CbcReport(report.laboratory_name or "Laboratory report", tuple(CbcResult(item.canonical_test_name, Decimal(item.value.replace(",", "")), item.original_unit, item.original_reference_interval, item.normalized_report_flag or "Normal", 0) for item in core))
+    return CbcReport(report.laboratory_name or "Laboratory report", tuple(CbcResult(item.canonical_test_name, Decimal(item.value.replace(",", "")), item.original_unit, item.original_reference_interval, item.normalized_report_flag, 0) for item in core))
 
 
 def _rows(document: fitz.Document) -> list[_WordRow]:

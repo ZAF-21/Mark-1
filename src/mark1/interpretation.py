@@ -71,13 +71,30 @@ class CbcInterpretation(BaseModel):
 def interpret_cbc(report: CbcReport, context: PatientContext | None = None) -> CbcInterpretation:
     """Explain report flags without diagnosis, treatment advice, or triage thresholds."""
     context = context or PatientContext()
-    flagged = [item for item in report.results if item.report_flag.casefold() not in {"", "normal", "within range"}]
+    flagged = [item for item in report.results if item.report_flag and item.report_flag.casefold() not in {"normal", "within range"}]
+    unflagged = [item for item in report.results if not item.report_flag]
+    not_provided = ""
+    if unflagged:
+        names = ", ".join(item.test_name for item in unflagged)
+        not_provided = f"The report flag was not provided for {names}, so these result(s) are not treated as normal."
     if flagged:
         overall = f"The supplied report marks {len(flagged)} supported CBC result(s) as non-normal. This is not a diagnosis; the available CBC cannot identify a cause."
+        if not_provided:
+            overall = f"{overall} {not_provided}"
         follow_up = "Follow-up with a qualified clinician is recommended for the report-flagged result(s)."
+    elif not_provided:
+        overall = f"{not_provided} This is not a full assessment and does not rule out health concerns."
+        follow_up = "Ask a qualified clinician to review the result(s) that have no report flag, using the laboratory's reference intervals."
     else:
         overall = "No supported result in the supplied report has a non-normal report flag. This is not a full assessment and does not rule out health concerns."
         follow_up = "Use the report in its clinical context and follow the ordering clinician's advice."
+    limitations = [
+        "Only report-provided flags are used; no universal reference range or severity threshold is inferred.",
+        "Possible explanations are broad educational categories, not conclusions about this person.",
+        "Clinical review is required before any urgency or escalation policy is used.",
+    ]
+    if not_provided:
+        limitations.insert(0, not_provided)
     return CbcInterpretation(
         overall_assessment=overall,
         important_findings=[_finding(item) for item in flagged],
@@ -90,11 +107,7 @@ def interpret_cbc(report: CbcReport, context: PatientContext | None = None) -> C
             "Do not start or change treatment based on this demo.",
         ],
         urgency_assessment=UrgencyAssessment(statement="Urgency cannot be determined safely from this early CBC engine. It has no clinician-approved critical-value or symptom-triage policy."),
-        limitations_and_uncertainty=[
-            "Only report-provided flags are used; no universal reference range or severity threshold is inferred.",
-            "Possible explanations are broad educational categories, not conclusions about this person.",
-            "Clinical review is required before any urgency or escalation policy is used.",
-        ],
+        limitations_and_uncertainty=limitations,
         evidence_sources=list(SOURCES.values()),
     )
 

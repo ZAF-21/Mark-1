@@ -51,7 +51,7 @@ class ExtractedCbcResult(BaseModel):
     value: Decimal
     unit: str
     reference_interval: str
-    report_flag: str
+    report_flag: str | None
     source_line: int
 
 

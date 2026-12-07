@@ -260,3 +260,26 @@ def test_rejects_missing_or_ambiguous_result_column_headers() -> None:
     for headings in (missing_result_header, duplicate_result_headers):
         with pytest.raises(ReportValidationError, match="recognizable CBC table header"):
             extract_indian_cbc_pdf_bytes(_coordinate_pdf(rows, headings))
+
+
+UNFLAGGED_ROWS = [
+    ("Hemoglobin", "13.4", "g/dL", "12.0-15.5"),
+    ("Total WBC Count", "6.8", "10^9/L", "4.0-11.0"),
+    ("Platelet Count", "245", "10^9/L", "150-450"),
+]
+
+
+def test_missing_report_flag_stays_missing_in_legacy_adapter() -> None:
+    legacy = to_legacy_cbc(extract_indian_cbc_pdf_bytes(_coordinate_pdf(UNFLAGGED_ROWS)))
+    assert [item.report_flag for item in legacy.results] == [None, None, None]
+
+
+def test_interpretation_does_not_treat_a_missing_flag_as_normal() -> None:
+    from mark1.interpretation import interpret_cbc
+
+    result = interpret_cbc(to_legacy_cbc(extract_indian_cbc_pdf_bytes(_coordinate_pdf(UNFLAGGED_ROWS))))
+    assert "not provided" in result.overall_assessment
+    assert "not treated as normal" in result.overall_assessment
+    assert "No supported result" not in result.overall_assessment
+    assert any("not provided" in item for item in result.limitations_and_uncertainty)
+    assert result.important_findings == []
