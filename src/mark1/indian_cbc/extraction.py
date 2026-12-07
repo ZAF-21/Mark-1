@@ -361,5 +361,21 @@ def _lab_result(
     )
 
 
+LABORATORY_NAME_LINES = 3
+
+
 def _laboratory_name(rows: list[_WordRow]) -> str | None:
-    return next((row.text for row in rows if row.page_number == 1 and "laboratory" in row.text.casefold()), None)
+    """Take the laboratory name only from the letterhead.
+
+    Only the first three lines of page 1 are considered, and a line with any
+    digit is skipped: addresses, phone numbers, registration numbers and
+    patient banners are not laboratory names.
+    """
+    letterhead = [row for row in rows if row.page_number == 1][:LABORATORY_NAME_LINES]
+    return next(
+        (
+            row.text for row in letterhead
+            if "laboratory" in row.text.casefold() and not any(character.isdigit() for character in row.text)
+        ),
+        None,
+    )
