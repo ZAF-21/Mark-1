@@ -49,14 +49,20 @@ def check_flag_matches_reference_interval(
 
 @dataclass(frozen=True)
 class CbcResult:
-    """A value copied from a source row, preserving its report-specific range."""
+    """A value copied from a source row, preserving its report-specific range.
+
+    ``source_line`` is the 1-based text line for the plaintext format and
+    ``None`` for layout-based PDF rows, which are located by ``page_number``.
+    """
 
     test_name: str
     value: Decimal
     unit: str
     reference_interval: str
     report_flag: str | None
-    source_line: int
+    source_line: int | None
+    page_number: int | None = None
+    source_text: str | None = None
 
 
 @dataclass(frozen=True)
@@ -160,6 +166,7 @@ def extract_cbc_report(text: str) -> CbcReport:
                 reference_interval=reference_interval,
                 report_flag=report_flag,
                 source_line=index + 1,
+                source_text=raw_line,
             )
         )
 

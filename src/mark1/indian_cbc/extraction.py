@@ -169,7 +169,22 @@ def extract_indian_cbc_pdf_bytes(pdf_bytes: bytes) -> IndianCbcReport:
 def to_legacy_cbc(report: IndianCbcReport) -> CbcReport:
     """Adapt the validated core parameters to the legacy interpreter."""
     core = [item for item in report.results if item.canonical_test_name in {"Hemoglobin", "WBC", "Platelets"}]
-    return CbcReport(report.laboratory_name or "Laboratory report", tuple(CbcResult(item.canonical_test_name, Decimal(item.value.replace(",", "")), item.original_unit, item.original_reference_interval, item.normalized_report_flag, 0) for item in core))
+    return CbcReport(
+        report.laboratory_name or "Laboratory report",
+        tuple(
+            CbcResult(
+                test_name=item.canonical_test_name,
+                value=Decimal(item.value.replace(",", "")),
+                unit=item.original_unit,
+                reference_interval=item.original_reference_interval,
+                report_flag=item.normalized_report_flag,
+                source_line=None,
+                page_number=item.page_number,
+                source_text=item.source_text,
+            )
+            for item in core
+        ),
+    )
 
 
 def _rows(document: fitz.Document) -> list[_WordRow]:

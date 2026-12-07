@@ -354,3 +354,30 @@ def test_thousands_separated_range_is_compared_numerically() -> None:
     ]
     report = extract_indian_cbc_pdf_bytes(_coordinate_pdf(rows))
     assert report.results[1].normalized_report_flag == "High"
+
+
+def test_legacy_adapter_keeps_page_number_and_source_text() -> None:
+    report = extract_indian_cbc_pdf_bytes(_coordinate_pdf(CORE_ROWS))
+    legacy = to_legacy_cbc(report)
+    for original, adapted in zip(report.results, legacy.results):
+        assert adapted.page_number == original.page_number == 1
+        assert adapted.source_text == original.source_text
+        assert adapted.source_line != 0
+    assert "Hemoglobin" in legacy.results[0].source_text
+
+
+def test_interpretation_findings_cite_the_source_page() -> None:
+    from mark1.interpretation import interpret_cbc
+
+    result = interpret_cbc(to_legacy_cbc(extract_indian_cbc_pdf_bytes(_coordinate_pdf(CORE_ROWS))))
+    hemoglobin = next(item for item in result.important_findings if item.test_name == "Hemoglobin")
+    assert hemoglobin.page_number == 1
+    assert hemoglobin.source_text and "16.1" in hemoglobin.source_text
+
+
+def test_demo_ui_labels_indian_page_numbers_as_pages() -> None:
+    from pathlib import Path
+
+    app_js = (Path(__file__).parents[1] / "src" / "mark1" / "static" / "app.js").read_text(encoding="utf-8")
+    assert "source_line: item.page_number" not in app_js
+    assert "`Page ${" in app_js

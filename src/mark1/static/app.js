@@ -87,7 +87,8 @@ function renderResult(data) {
     range.textContent = `${result.reference_interval} · ${result.report_flag}`;
     const sourceLine = document.createElement("span");
     sourceLine.className = "source-line";
-    sourceLine.textContent = `Source line ${result.source_line}`;
+    sourceLine.textContent = result.source_label;
+    if (result.source_text) sourceLine.title = result.source_text;
     row.append(testName, value, range, sourceLine);
     table.append(row);
   });
@@ -97,7 +98,7 @@ function renderResult(data) {
 }
 
 function renderIndianResult(data) {
-  renderResult({ laboratory_name: data.laboratory_name || "Laboratory report", limitation: "Layout-aware extraction; confirm any uncertain field before relying on it.", results: data.results.map((item) => ({ test_name: `${item.canonical_test_name} (${item.original_label})`, value: item.value, unit: item.original_unit, reference_interval: item.original_reference_interval, report_flag: item.original_report_flag || "No flag", source_line: item.page_number })) });
+  renderResult({ laboratory_name: data.laboratory_name || "Laboratory report", limitation: "Layout-aware extraction; confirm any uncertain field before relying on it.", results: data.results.map((item) => ({ test_name: `${item.canonical_test_name} (${item.original_label})`, value: item.value, unit: item.original_unit, reference_interval: item.original_reference_interval, report_flag: item.original_report_flag || "No flag", source_label: `Page ${item.page_number}`, source_text: item.source_text })) });
 }
 
 async function readPdfAsBase64(file) {
@@ -128,7 +129,7 @@ async function submit() {
     const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const data = await response.json();
     if (!response.ok) throw new Error(data.detail?.message || "The request could not be processed.", { cause: data.detail?.action });
-    if (state.mode === "pdf" && pdfLayout.value === "indian") renderIndianResult(data); else renderResult(data);
+    if (state.mode === "pdf" && pdfLayout.value === "indian") renderIndianResult(data); else renderResult({ ...data, results: data.results.map((item) => ({ ...item, source_label: `Source line ${item.source_line}` })) });
     if (state.mode === "text") {
       const interpretationResponse = await fetch("/v1/synthetic/cbc/interpretations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ report_text: textArea.value }) });
       const interpretation = await interpretationResponse.json();

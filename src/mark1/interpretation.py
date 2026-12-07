@@ -34,7 +34,9 @@ class Finding(BaseModel):
     test_name: str
     report_flag: str
     summary: str
-    source_line: int
+    source_line: int | None
+    page_number: int | None = None
+    source_text: str | None = None
     sources: list[EvidenceSource]
 
 
@@ -119,7 +121,7 @@ def _finding(item: CbcResult) -> Finding:
         "wbc": "White blood cells are part of the body's immune response.",
         "platelets": "Platelets help blood clot.",
     }
-    return Finding(test_name=item.test_name, report_flag=item.report_flag, summary=f"The report flags {item.test_name} as {item.report_flag}. {meanings.get(name, '')}".strip(), source_line=item.source_line, sources=[SOURCES["cbc"]])
+    return Finding(test_name=item.test_name, report_flag=item.report_flag, summary=f"The report flags {item.test_name} as {item.report_flag}. {meanings.get(name, '')}".strip(), source_line=item.source_line, page_number=item.page_number, source_text=item.source_text, sources=[SOURCES["cbc"]])
 
 
 def _explanations(flagged: list[CbcResult]) -> list[Explanation]:

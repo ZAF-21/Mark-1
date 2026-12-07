@@ -22,6 +22,11 @@ class ExtractCbcReportTests(unittest.TestCase):
         self.assertEqual(report.results[0].reference_interval, "12.0-15.5")
         self.assertEqual(report.results[0].report_flag, "Normal")
         self.assertEqual(report.results[0].source_line, 4)
+        self.assertEqual(
+            report.results[0].source_text,
+            "Hemoglobin | 13.4 | g/dL | 12.0-15.5 | Normal",
+        )
+        self.assertIsNone(report.results[0].page_number)
 
     def test_rejects_missing_required_results(self) -> None:
         report = """Example Diagnostic Laboratory
