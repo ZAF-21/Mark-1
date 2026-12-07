@@ -6,8 +6,9 @@ import base64
 import binascii
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, status
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -22,6 +23,8 @@ from .validation import ReportValidationError
 STATIC_DIRECTORY = Path(__file__).parent / "static"
 MAX_SYNTHETIC_PDF_BYTES = 20 * 1024 * 1024
 MAX_SYNTHETIC_PDF_BASE64_CHARACTERS = 4 * ((MAX_SYNTHETIC_PDF_BYTES + 2) // 3)
+# Room for the JSON keys, the file name and the patient context around the PDF.
+MAX_REQUEST_BODY_BYTES = MAX_SYNTHETIC_PDF_BASE64_CHARACTERS + 64 * 1024
 
 
 class SyntheticCbcExtractionRequest(BaseModel):
@@ -33,8 +36,8 @@ class SyntheticCbcExtractionRequest(BaseModel):
 class SyntheticCbcPdfExtractionRequest(BaseModel):
     """A synthetic, text-based PDF sent as base64 and never stored by the API."""
 
-    file_name: str = Field(min_length=1)
-    pdf_base64: str = Field(min_length=1)
+    file_name: str = Field(min_length=1, max_length=255)
+    pdf_base64: str = Field(min_length=1, max_length=MAX_SYNTHETIC_PDF_BASE64_CHARACTERS)
 
 
 class SyntheticCbcInterpretationRequest(SyntheticCbcExtractionRequest):
@@ -64,6 +67,33 @@ app = FastAPI(
     ),
 )
 app.mount("/static", StaticFiles(directory=STATIC_DIRECTORY), name="static")
+
+# Privacy rule for this module: never log a request body, a decoded PDF, or
+# text extracted from a report. Errors returned to the client must not echo
+# the submitted content either.
+
+
+@app.middleware("http")
+async def reject_oversized_bodies(request: Request, call_next):
+    """Refuse a declared oversized body before it is read or parsed as JSON."""
+    declared = request.headers.get("content-length")
+    if declared is not None and declared.isdigit() and int(declared) > MAX_REQUEST_BODY_BYTES:
+        return JSONResponse(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            content={"detail": {"message": "The request exceeds the 20 MB demo limit.", "action": "Use a smaller synthetic, text-based PDF."}},
+        )
+    return await call_next(request)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_without_input(request: Request, error: RequestValidationError) -> JSONResponse:
+    """Report which field failed without echoing the submitted value back."""
+    errors = [{"loc": item.get("loc"), "type": item.get("type"), "msg": item.get("msg")} for item in error.errors()]
+    too_large = any(item["type"] == "string_too_long" and item["loc"][-1] == "pdf_base64" for item in errors)
+    return JSONResponse(
+        status_code=status.HTTP_413_CONTENT_TOO_LARGE if too_large else status.HTTP_422_UNPROCESSABLE_CONTENT,
+        content={"detail": errors},
+    )
 
 
 def _to_response(report: LabReport) -> LabExtractionResponse:

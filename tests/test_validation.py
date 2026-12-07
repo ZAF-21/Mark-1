@@ -5,6 +5,7 @@ from pathlib import Path
 import fitz
 import pytest
 from fastapi import HTTPException
+from pydantic import ValidationError
 
 from mark1 import ReportValidationError, extract_cbc_report
 from mark1.api import (
@@ -92,9 +93,8 @@ def test_rejects_unsupported_rows_and_duplicate_header() -> None:
 def test_pdf_rejects_invalid_base64_and_oversized_encoded_payload() -> None:
     with pytest.raises(HTTPException, match="valid base64"):
         extract_synthetic_cbc_pdf(SyntheticCbcPdfExtractionRequest(file_name="x.pdf", pdf_base64="%%%"))
-    with pytest.raises(HTTPException) as error:
-        extract_synthetic_cbc_pdf(SyntheticCbcPdfExtractionRequest(file_name="x.pdf", pdf_base64="A" * (MAX_SYNTHETIC_PDF_BASE64_CHARACTERS + 1)))
-    assert error.value.status_code == 413
+    with pytest.raises(ValidationError, match="pdf_base64"):
+        SyntheticCbcPdfExtractionRequest(file_name="x.pdf", pdf_base64="A" * (MAX_SYNTHETIC_PDF_BASE64_CHARACTERS + 1))
     with pytest.raises(HTTPException, match="could not be opened safely"):
         extract_synthetic_cbc_pdf(SyntheticCbcPdfExtractionRequest(file_name="x.pdf", pdf_base64="YWJj"))
 
