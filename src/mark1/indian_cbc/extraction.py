@@ -12,6 +12,7 @@ from decimal import Decimal
 
 import fitz
 
+from ..pdf_extraction import PdfTextExtractionError, check_page_count
 from ..schema import LabReport, LabResult
 from ..validation import (
     FLAG_MAP,
@@ -23,7 +24,6 @@ from ..validation import (
     validate_report,
     validate_result,
 )
-from ..pdf_extraction import PdfTextExtractionError, check_page_count
 
 LABELS = {
     "hb": "Hemoglobin", "hemoglobin": "Hemoglobin", "hemoglobin hb": "Hemoglobin",
@@ -254,7 +254,7 @@ def _unit_tokens(words: list[tuple], canonical: str) -> list[str]:
     tokens: list[str] = []
     consumed: set[int] = set()
     # PyMuPDF may separate a slash-prefixed denominator into a second word.
-    for index, (first, second) in enumerate(zip(ordered, ordered[1:])):
+    for index, (first, second) in enumerate(zip(ordered, ordered[1:], strict=False)):
         combined = f"{first[4]}{second[4]}"
         if is_allowed_unit(combined, canonical):
             tokens.append(combined)

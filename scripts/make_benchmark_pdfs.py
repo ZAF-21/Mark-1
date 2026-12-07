@@ -402,7 +402,7 @@ def _banner(page: pymupdf.Page, case: Case, page_number: int, page_count: int) -
         else:
             right = [f"Patient ID : {p.patient_id}", f"Ref. By : Dr. {p.referred_by}", "Sample : EDTA Whole Blood"]
         y = 88
-        for lhs, rhs in zip(left, right):
+        for lhs, rhs in zip(left, right, strict=True):
             page.insert_text((40, y), lhs, fontsize=9)
             page.insert_text((300, y), rhs, fontsize=9)
             y += 13

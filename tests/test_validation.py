@@ -18,7 +18,6 @@ from mark1.api import (
     extract_synthetic_cbc_pdf,
 )
 
-
 TEXT = (Path(__file__).parent / "fixtures" / "synthetic_cbc.txt").read_text(encoding="utf-8")
 
 

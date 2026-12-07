@@ -21,7 +21,6 @@ from mark1.api import (
 )
 from mark1.interpretation import PatientContext
 
-
 FIXTURE_PATH = Path(__file__).parent / "fixtures" / "synthetic_cbc.txt"
 
 

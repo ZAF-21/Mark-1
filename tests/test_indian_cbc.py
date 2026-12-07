@@ -4,7 +4,6 @@ import fitz
 import pytest
 
 from mark1 import ReportValidationError
-
 from mark1.indian_cbc import extract_indian_cbc_pdf_bytes
 from mark1.interpretation import interpret_cbc
 

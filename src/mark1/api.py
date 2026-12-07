@@ -14,12 +14,11 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .cbc import extract_cbc_report
-from .interpretation import CbcInterpretation, PatientContext, interpret_cbc
 from .indian_cbc.extraction import extract_indian_cbc_pdf_bytes
+from .interpretation import CbcInterpretation, PatientContext, interpret_cbc
 from .pdf_extraction import PdfTextExtractionError, extract_cbc_report_from_pdf_bytes
 from .schema import LabReport
 from .validation import ReportValidationError
-
 
 STATIC_DIRECTORY = Path(__file__).parent / "static"
 MAX_SYNTHETIC_PDF_BYTES = 20 * 1024 * 1024

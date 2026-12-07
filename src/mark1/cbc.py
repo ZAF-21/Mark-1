@@ -8,8 +8,8 @@ the shared rules in ``mark1.validation``.
 
 from __future__ import annotations
 
-from decimal import Decimal
 import re
+from decimal import Decimal
 
 from .schema import LabReport, LabResult
 from .validation import (
