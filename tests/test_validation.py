@@ -1,4 +1,5 @@
 import base64
+from decimal import Decimal
 from pathlib import Path
 
 import fitz
@@ -22,8 +23,8 @@ TEXT = (Path(__file__).parent / "fixtures" / "synthetic_cbc.txt").read_text(enco
 @pytest.mark.parametrize(
     ("replacement", "message"),
     [
-        ("Hemoglobin | NaN | g/dL | 12.0-15.5 | Normal", "non-finite"),
-        ("Hemoglobin | Infinity | g/dL | 12.0-15.5 | Normal", "non-finite"),
+        ("Hemoglobin | NaN | g/dL | 12.0-15.5 | Normal", "non-numeric"),
+        ("Hemoglobin | Infinity | g/dL | 12.0-15.5 | Normal", "non-numeric"),
         ("Hemoglobin | -1 | g/dL | 12.0-15.5 | Normal", "negative"),
         ("Hemoglobin | 13.4 | mg/dL | 12.0-15.5 | Normal", "unsupported unit"),
         ("Hemoglobin | 13.4 | g/dL | malformed | Normal", "malformed reference"),
@@ -66,6 +67,19 @@ def test_rejects_a_flag_that_contradicts_the_reports_own_range(replacement: str)
 def test_accepts_a_flag_consistent_with_the_reports_own_range(replacement: str) -> None:
     report = TEXT.replace("Hemoglobin | 13.4 | g/dL | 12.0-15.5 | Normal", replacement)
     assert extract_cbc_report(report).results[0].report_flag == replacement.rsplit("| ", 1)[1]
+
+
+@pytest.mark.parametrize("raw_value", ["1_3.4", "1.34E+1", "1.34e1", "+13.4", "13.", ".5", "13,4", "1,013.4", " 13.4x", "0x0D", "\u0661\u0663.\u0664"])
+def test_rejects_value_spellings_that_are_not_plain_decimals(raw_value: str) -> None:
+    report = TEXT.replace("Hemoglobin | 13.4 |", f"Hemoglobin | {raw_value} |")
+    with pytest.raises(ReportValidationError, match="non-numeric"):
+        extract_cbc_report(report)
+
+
+@pytest.mark.parametrize("raw_value", ["13.4", "13", "013.40"])
+def test_accepts_plain_decimal_values(raw_value: str) -> None:
+    report = TEXT.replace("Hemoglobin | 13.4 |", f"Hemoglobin | {raw_value} |")
+    assert extract_cbc_report(report).results[0].value == Decimal(raw_value)
 
 
 def test_rejects_unsupported_rows_and_duplicate_header() -> None:

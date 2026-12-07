@@ -7,7 +7,7 @@ diagnose, calculate urgency, or supply clinical reference intervals.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 import re
 
 
@@ -15,6 +15,10 @@ EXPECTED_HEADER = "Test | Value | Unit | Reference Interval | Flag"
 REQUIRED_TESTS = frozenset({"Hemoglobin", "WBC", "Platelets"})
 SUPPORTED_UNITS = {"Hemoglobin": "g/dL", "WBC": "10^9/L", "Platelets": "10^9/L"}
 VALID_FLAGS = frozenset({"Normal", "Low", "High"})
+# A plain decimal: digits with an optional fractional part. Signs (other than
+# a leading minus, rejected below as negative), exponents, underscores and
+# thousands separators are not part of this synthetic format.
+VALUE_PATTERN = re.compile(r"^-?[0-9]+(?:\.[0-9]+)?$")
 INTERVAL_PATTERN = re.compile(r"^(?P<low>\d+(?:\.\d+)?)\s*-\s*(?P<high>\d+(?:\.\d+)?)$")
 
 
@@ -138,15 +142,12 @@ def extract_cbc_report(text: str) -> CbcReport:
             raise ReportValidationError(
                 f"Line {index + 1} has unsupported report flag {report_flag!r}."
             )
-        try:
-            value = Decimal(raw_value)
-        except InvalidOperation as error:
+        if VALUE_PATTERN.fullmatch(raw_value) is None:
             raise ReportValidationError(
-                f"Line {index + 1} has a non-numeric value for {test_name!r}."
-            ) from error
-
-        if not value.is_finite():
-            raise ReportValidationError(f"Line {index + 1} has a non-finite value for {test_name!r}.")
+                f"Line {index + 1} has a non-numeric value for {test_name!r}; "
+                "only plain decimal numbers are supported."
+            )
+        value = Decimal(raw_value)
         if value < 0:
             raise ReportValidationError(f"Line {index + 1} has an invalid negative value for {test_name!r}.")
         check_flag_matches_reference_interval(

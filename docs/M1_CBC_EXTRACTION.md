@@ -17,6 +17,8 @@ WBC | <numeric value> | <unit> | <report-provided interval> | <report-provided f
 Platelets | <numeric value> | <unit> | <report-provided interval> | <report-provided flag>
 ```
 
+A `<numeric value>` must be a plain decimal such as `13.4` or `245`: no sign, exponent, underscore or thousands separator.
+
 Each output result preserves its source-line number, value, unit, report-provided reference interval, and report-provided flag. The parser does not compute or substitute clinical ranges.
 
 ## Safe failure behavior
