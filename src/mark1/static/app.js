@@ -70,8 +70,14 @@ function showError(message, action) {
   errorState.classList.remove("hidden");
 }
 
+function sourceLabel(result) {
+  if (result.page_number != null) return `Page ${result.page_number}`;
+  if (result.line_number != null) return `Source line ${result.line_number}`;
+  return "Source location not provided";
+}
+
 function renderResult(data) {
-  document.querySelector("#laboratory-name").textContent = data.laboratory_name;
+  document.querySelector("#laboratory-name").textContent = data.laboratory_name || "Laboratory report";
   document.querySelector("#limitation-text").textContent = data.limitation;
   const table = document.querySelector("#result-table");
   table.replaceChildren();
@@ -79,26 +85,22 @@ function renderResult(data) {
     const row = document.createElement("div");
     row.className = "result-row";
     const testName = document.createElement("strong");
-    testName.textContent = result.test_name;
+    testName.textContent = result.original_label === result.canonical_test_name ? result.canonical_test_name : `${result.canonical_test_name} (${result.original_label})`;
     const value = document.createElement("span");
     value.className = "value";
-    value.textContent = `${result.value} ${result.unit}`;
+    value.textContent = `${result.original_value_text} ${result.unit}`;
     const range = document.createElement("span");
-    range.textContent = `${result.reference_interval} · ${result.report_flag}`;
+    range.textContent = `${result.reference_interval} · ${result.report_flag || "No flag"}`;
     const sourceLine = document.createElement("span");
     sourceLine.className = "source-line";
-    sourceLine.textContent = result.source_label;
-    if (result.source_text) sourceLine.title = result.source_text;
+    sourceLine.textContent = sourceLabel(result);
+    sourceLine.title = result.source_text;
     row.append(testName, value, range, sourceLine);
     table.append(row);
   });
   emptyState.classList.add("hidden");
   errorState.classList.add("hidden");
   resultContent.classList.remove("hidden");
-}
-
-function renderIndianResult(data) {
-  renderResult({ laboratory_name: data.laboratory_name || "Laboratory report", limitation: "Layout-aware extraction; confirm any uncertain field before relying on it.", results: data.results.map((item) => ({ test_name: `${item.canonical_test_name} (${item.original_label})`, value: item.value, unit: item.original_unit, reference_interval: item.original_reference_interval, report_flag: item.original_report_flag || "No flag", source_label: `Page ${item.page_number}`, source_text: item.source_text })) });
 }
 
 async function readPdfAsBase64(file) {
@@ -129,7 +131,7 @@ async function submit() {
     const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const data = await response.json();
     if (!response.ok) throw new Error(data.detail?.message || "The request could not be processed.", { cause: data.detail?.action });
-    if (state.mode === "pdf" && pdfLayout.value === "indian") renderIndianResult(data); else renderResult({ ...data, results: data.results.map((item) => ({ ...item, source_label: `Source line ${item.source_line}` })) });
+    renderResult(data);
     if (state.mode === "text") {
       const interpretationResponse = await fetch("/v1/synthetic/cbc/interpretations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ report_text: textArea.value }) });
       const interpretation = await interpretationResponse.json();

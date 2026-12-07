@@ -91,3 +91,11 @@ def test_interpretation_endpoint_returns_requested_sections() -> None:
     response = interpret_synthetic_cbc(SyntheticCbcInterpretationRequest(report_text=text))
     assert response.important_findings[0].test_name == "Hemoglobin"
     assert response.urgency_assessment.level == "not_determined"
+
+
+def test_demo_ui_reads_the_shared_lab_report_fields() -> None:
+    app_js = (Path(__file__).parents[1] / "src" / "mark1" / "static" / "app.js").read_text(encoding="utf-8")
+    for removed in ("original_unit", "original_reference_interval", "original_report_flag", "source_line", "renderIndianResult"):
+        assert removed not in app_js
+    for field in ("canonical_test_name", "original_value_text", "reference_interval", "report_flag", "page_number", "line_number", "source_text"):
+        assert f"result.{field}" in app_js
