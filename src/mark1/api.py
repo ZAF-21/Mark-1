@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import base64
 import binascii
-from decimal import Decimal
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, status
@@ -12,10 +11,12 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from .cbc import CbcReport, ReportValidationError, extract_cbc_report
+from .cbc import extract_cbc_report
 from .interpretation import CbcInterpretation, PatientContext, interpret_cbc
-from .indian_cbc.extraction import IndianCbcReport, extract_indian_cbc_pdf_bytes, to_legacy_cbc
+from .indian_cbc.extraction import extract_indian_cbc_pdf_bytes
 from .pdf_extraction import PdfTextExtractionError, extract_cbc_report_from_pdf_bytes
+from .schema import LabReport
+from .validation import ReportValidationError
 
 
 STATIC_DIRECTORY = Path(__file__).parent / "static"
@@ -44,22 +45,9 @@ class SyntheticCbcPdfInterpretationRequest(SyntheticCbcPdfExtractionRequest):
     context: PatientContext = Field(default_factory=PatientContext)
 
 
-class ExtractedCbcResult(BaseModel):
-    """A source-traceable result; this model contains no clinical inference."""
+class LabExtractionResponse(LabReport):
+    """The shared ``LabReport`` plus the extraction-only notice; no clinical inference."""
 
-    test_name: str
-    value: Decimal
-    unit: str
-    reference_interval: str
-    report_flag: str
-    source_line: int
-
-
-class SyntheticCbcExtractionResponse(BaseModel):
-    """Structured extraction response for the deliberately narrow M1 scope."""
-
-    laboratory_name: str
-    results: list[ExtractedCbcResult]
     interpretation_available: bool = False
     limitation: str = (
         "Synthetic CBC extraction only. This response is not a medical "
@@ -78,24 +66,11 @@ app = FastAPI(
 app.mount("/static", StaticFiles(directory=STATIC_DIRECTORY), name="static")
 
 
-def _to_response(report: CbcReport) -> SyntheticCbcExtractionResponse:
-    return SyntheticCbcExtractionResponse(
-        laboratory_name=report.laboratory_name,
-        results=[
-            ExtractedCbcResult(
-                test_name=result.test_name,
-                value=result.value,
-                unit=result.unit,
-                reference_interval=result.reference_interval,
-                report_flag=result.report_flag,
-                source_line=result.source_line,
-            )
-            for result in report.results
-        ],
-    )
+def _to_response(report: LabReport) -> LabExtractionResponse:
+    return LabExtractionResponse.model_validate(report.model_dump())
 
 
-def _pdf_report(request: SyntheticCbcPdfExtractionRequest) -> CbcReport:
+def _pdf_report(request: SyntheticCbcPdfExtractionRequest) -> LabReport:
     try:
         return extract_cbc_report_from_pdf_bytes(_pdf_bytes(request))
     except (PdfTextExtractionError, ReportValidationError) as error:
@@ -116,7 +91,7 @@ def _pdf_bytes(request: SyntheticCbcPdfExtractionRequest) -> bytes:
     return pdf_bytes
 
 
-def _indian_cbc_report(request: SyntheticCbcPdfExtractionRequest) -> IndianCbcReport:
+def _indian_cbc_report(request: SyntheticCbcPdfExtractionRequest) -> LabReport:
     try:
         return extract_indian_cbc_pdf_bytes(_pdf_bytes(request))
     except (PdfTextExtractionError, ReportValidationError) as error:
@@ -141,12 +116,12 @@ def demo_interface() -> FileResponse:
 
 @app.post(
     "/v1/synthetic/cbc/extractions",
-    response_model=SyntheticCbcExtractionResponse,
+    response_model=LabExtractionResponse,
     status_code=status.HTTP_200_OK,
 )
 def extract_synthetic_cbc(
     request: SyntheticCbcExtractionRequest,
-) -> SyntheticCbcExtractionResponse:
+) -> LabExtractionResponse:
     """Extract one known synthetic format and refuse to guess for other input."""
     try:
         report = extract_cbc_report(request.report_text)
@@ -173,12 +148,12 @@ def interpret_synthetic_cbc(request: SyntheticCbcInterpretationRequest) -> CbcIn
 
 @app.post(
     "/v1/synthetic/cbc/pdf-extractions",
-    response_model=SyntheticCbcExtractionResponse,
+    response_model=LabExtractionResponse,
     status_code=status.HTTP_200_OK,
 )
 def extract_synthetic_cbc_pdf(
     request: SyntheticCbcPdfExtractionRequest,
-) -> SyntheticCbcExtractionResponse:
+) -> LabExtractionResponse:
     """Extract a supported synthetic text-PDF without persisting its contents."""
     return _to_response(_pdf_report(request))
 
@@ -189,12 +164,12 @@ def interpret_synthetic_cbc_pdf(request: SyntheticCbcPdfInterpretationRequest) -
     return interpret_cbc(_pdf_report(request), request.context)
 
 
-@app.post("/v1/indian-cbc/pdf-extractions", response_model=IndianCbcReport)
-def extract_indian_cbc_pdf(request: SyntheticCbcPdfExtractionRequest) -> IndianCbcReport:
+@app.post("/v1/indian-cbc/pdf-extractions", response_model=LabExtractionResponse)
+def extract_indian_cbc_pdf(request: SyntheticCbcPdfExtractionRequest) -> LabExtractionResponse:
     """Extract a supported synthetic Indian CBC layout without retaining the PDF."""
-    return _indian_cbc_report(request)
+    return _to_response(_indian_cbc_report(request))
 
 
 @app.post("/v1/indian-cbc/pdf-interpretations", response_model=CbcInterpretation)
 def interpret_indian_cbc_pdf(request: SyntheticCbcPdfInterpretationRequest) -> CbcInterpretation:
-    return interpret_cbc(to_legacy_cbc(_indian_cbc_report(request)), request.context)
+    return interpret_cbc(_indian_cbc_report(request), request.context)

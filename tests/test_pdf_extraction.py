@@ -30,12 +30,13 @@ def test_extracts_the_supported_synthetic_cbc_from_a_text_pdf(tmp_path: Path) ->
     report = extract_cbc_report_from_pdf(path)
 
     assert report.laboratory_name == "Example Diagnostic Laboratory"
-    assert [result.test_name for result in report.results] == [
+    assert [result.canonical_test_name for result in report.results] == [
         "Hemoglobin",
         "WBC",
         "Platelets",
     ]
     assert report.results[1].reference_interval == "4.0-11.0"
+    assert report.results[1].extraction_method == "pymupdf_text_v1"
 
 
 def test_rejects_an_image_only_or_empty_pdf_without_attempting_ocr(tmp_path: Path) -> None:

@@ -1,54 +1,43 @@
-"""Extraction for one documented synthetic CBC text format.
+"""Reader for one documented synthetic CBC text format.
 
 This module deliberately extracts report content only. It does not interpret,
-diagnose, calculate urgency, or supply clinical reference intervals.
+diagnose, calculate urgency, or supply clinical reference intervals. It checks
+the shape of the plaintext format; whether each row is acceptable is decided by
+the shared rules in ``mark1.validation``.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 import re
 
+from .schema import LabReport, LabResult
+from .validation import (
+    CORE_TESTS,
+    ReportValidationError,
+    normalize_flag,
+    parse_reference_interval,
+    validate_report,
+    validate_result,
+)
+
+__all__ = ["EXPECTED_HEADER", "ReportValidationError", "extract_cbc_report"]
 
 EXPECTED_HEADER = "Test | Value | Unit | Reference Interval | Flag"
-REQUIRED_TESTS = frozenset({"Hemoglobin", "WBC", "Platelets"})
-SUPPORTED_UNITS = {"Hemoglobin": "g/dL", "WBC": "10^9/L", "Platelets": "10^9/L"}
+DOCUMENT_TYPE = "synthetic_cbc_text"
 VALID_FLAGS = frozenset({"Normal", "Low", "High"})
-INTERVAL_PATTERN = re.compile(r"^(?P<low>\d+(?:\.\d+)?)\s*-\s*(?P<high>\d+(?:\.\d+)?)$")
+# A plain decimal: digits with an optional fractional part. Signs (other than
+# a leading minus, rejected by the shared rules as negative), exponents,
+# underscores and thousands separators are not part of this synthetic format.
+VALUE_PATTERN = re.compile(r"^-?[0-9]+(?:\.[0-9]+)?$")
 
 
-class ReportValidationError(ValueError):
-    """Raised when a report does not match the one supported synthetic format."""
-
-
-@dataclass(frozen=True)
-class CbcResult:
-    """A value copied from a source row, preserving its report-specific range."""
-
-    test_name: str
-    value: Decimal
-    unit: str
-    reference_interval: str
-    report_flag: str
-    source_line: int
-
-
-@dataclass(frozen=True)
-class CbcReport:
-    """Structured contents of a validated synthetic CBC report."""
-
-    laboratory_name: str
-    results: tuple[CbcResult, ...]
-
-
-def extract_cbc_report(text: str) -> CbcReport:
-    """Extract one approved synthetic CBC text layout.
+def extract_cbc_report(text: str, *, extraction_method: str = "synthetic_pipe_text_v1") -> LabReport:
+    """Read one approved synthetic CBC text layout into a validated ``LabReport``.
 
     The required layout is a laboratory-name line, a blank line, and a pipe-
-    delimited table using ``EXPECTED_HEADER``. The parser rejects missing
-    mandatory tests, duplicate tests, missing values or units, and malformed
-    table rows. This intentional narrowness prevents a partial or unrelated
+    delimited table using ``EXPECTED_HEADER``. Rows are located by their 1-based
+    ``line_number``. This intentional narrowness prevents a partial or unrelated
     report from being presented as a trustworthy extraction.
     """
     if not text.strip():
@@ -69,73 +58,53 @@ def extract_cbc_report(text: str) -> CbcReport:
         raise ReportValidationError("The supported CBC table header appears more than once.")
     header_index = header_indexes[0]
 
-    results: list[CbcResult] = []
-    seen_tests: set[str] = set()
+    results: list[LabResult] = []
     for index in range(header_index + 1, len(lines)):
         raw_line = lines[index].strip()
         if not raw_line:
             continue
+        line_number = index + 1
         columns = [column.strip() for column in raw_line.split("|")]
         if len(columns) != 5:
-            raise ReportValidationError(
-                f"Line {index + 1} is not a five-column CBC result row."
-            )
+            raise ReportValidationError(f"Line {line_number} is not a five-column CBC result row.")
 
         test_name, raw_value, unit, reference_interval, report_flag = columns
         if not all((test_name, raw_value, unit, reference_interval, report_flag)):
-            raise ReportValidationError(
-                f"Line {index + 1} has one or more missing result fields."
-            )
-        if test_name not in REQUIRED_TESTS:
-            raise ReportValidationError(f"Line {index + 1} has unsupported CBC test {test_name!r}.")
-        if test_name in seen_tests:
-            raise ReportValidationError(f"Line {index + 1} repeats {test_name!r}.")
-        if unit != SUPPORTED_UNITS[test_name]:
-            raise ReportValidationError(
-                f"Line {index + 1} has unsupported unit {unit!r} for {test_name!r}."
-            )
-        interval_match = INTERVAL_PATTERN.fullmatch(reference_interval)
-        if interval_match is None:
-            raise ReportValidationError(
-                f"Line {index + 1} has malformed reference interval for {test_name!r}."
-            )
-        if Decimal(interval_match["low"]) > Decimal(interval_match["high"]):
-            raise ReportValidationError(
-                f"Line {index + 1} has descending reference interval for {test_name!r}."
-            )
+            raise ReportValidationError(f"Line {line_number} has one or more missing result fields.")
+        if test_name not in CORE_TESTS:
+            raise ReportValidationError(f"Line {line_number} has unsupported CBC test {test_name!r}.")
         if report_flag not in VALID_FLAGS:
+            raise ReportValidationError(f"Line {line_number} has unsupported report flag {report_flag!r}.")
+        if VALUE_PATTERN.fullmatch(raw_value) is None:
             raise ReportValidationError(
-                f"Line {index + 1} has unsupported report flag {report_flag!r}."
+                f"Line {line_number} has a non-numeric value for {test_name!r}; "
+                "only plain decimal numbers are supported."
             )
         try:
-            value = Decimal(raw_value)
-        except InvalidOperation as error:
-            raise ReportValidationError(
-                f"Line {index + 1} has a non-numeric value for {test_name!r}."
-            ) from error
+            low, high = parse_reference_interval(reference_interval)
+        except ReportValidationError as error:
+            raise ReportValidationError(f"Line {line_number}: {test_name!r} has {error}") from error
 
-        if not value.is_finite():
-            raise ReportValidationError(f"Line {index + 1} has a non-finite value for {test_name!r}.")
-        if value < 0:
-            raise ReportValidationError(f"Line {index + 1} has an invalid negative value for {test_name!r}.")
-        seen_tests.add(test_name)
         results.append(
-            CbcResult(
-                test_name=test_name,
-                value=value,
-                unit=unit,
-                reference_interval=reference_interval,
-                report_flag=report_flag,
-                source_line=index + 1,
+            validate_result(
+                LabResult(
+                    canonical_test_name=test_name,
+                    original_label=test_name,
+                    value=Decimal(raw_value),
+                    original_value_text=raw_value,
+                    unit=unit,
+                    reference_interval=reference_interval,
+                    reference_low=low,
+                    reference_high=high,
+                    report_flag=report_flag,
+                    normalized_flag=normalize_flag(report_flag),
+                    line_number=line_number,
+                    source_text=raw_line,
+                    extraction_method=extraction_method,
+                )
             )
         )
 
-    if not results:
-        raise ReportValidationError("The report contains no CBC result rows.")
-
-    missing_tests = REQUIRED_TESTS - seen_tests
-    if missing_tests:
-        names = ", ".join(sorted(missing_tests))
-        raise ReportValidationError(f"The report is missing required CBC tests: {names}.")
-
-    return CbcReport(laboratory_name=laboratory_name, results=tuple(results))
+    return validate_report(
+        LabReport(document_type=DOCUMENT_TYPE, laboratory_name=laboratory_name, results=results)
+    )
