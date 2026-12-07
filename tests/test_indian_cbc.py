@@ -77,9 +77,9 @@ def _drlogy_header_pdf() -> bytes:
 
 
 CORE_ROWS = [
-    ("Hemoglobin", "13.4 H", "g/dL", "12.0-15.5"),
+    ("Hemoglobin", "16.1 H", "g/dL", "12.0-15.5"),
     ("Total WBC Count", "6.8", "10^9/L", "4.0-11.0"),
-    ("Platelet Count", "245 L", "10^9/L", "150-450"),
+    ("Platelet Count", "120 L", "10^9/L", "150-450"),
 ]
 
 
@@ -87,7 +87,7 @@ def test_coordinate_columns_preserve_each_field_and_provenance() -> None:
     report = extract_indian_cbc_pdf_bytes(_coordinate_pdf(CORE_ROWS))
     assert [item.canonical_test_name for item in report.results] == ["Hemoglobin", "WBC", "Platelets"]
     first, _, third = report.results
-    assert (first.value, first.original_unit, first.original_reference_interval) == ("13.4", "g/dL", "12.0-15.5")
+    assert (first.value, first.original_unit, first.original_reference_interval) == ("16.1", "g/dL", "12.0-15.5")
     assert first.original_report_flag == "H" and first.normalized_report_flag == "High"
     assert third.original_report_flag == "L" and third.normalized_report_flag == "Low"
     for item in report.results:
@@ -179,8 +179,8 @@ def test_preserves_confirmed_lakhs_per_cumm_platelet_unit() -> None:
 
 def test_accepts_singular_reference_header_and_flags_around_complete_ranges() -> None:
     rows = [
-        ("Haemoglobin", "13.4", "gm%", "L 12.0 - 15.5"),
-        ("Total Leukocyte Count", "6.8", "/cumm", "4.0-11.0 H"),
+        ("Haemoglobin", "10.4", "gm%", "L 12.0 - 15.5"),
+        ("Total Leukocyte Count", "12.8", "/cumm", "4.0-11.0 H"),
         ("Platelet Count", "245", "/cumm", "150 to 450"),
     ]
     headings = [("Investigation", 50), ("Result", 245), ("Unit", 345), ("Reference", 430)]
@@ -319,3 +319,38 @@ def test_demo_ui_does_not_display_a_confidence_score() -> None:
 
     app_js = (Path(__file__).parents[1] / "src" / "mark1" / "static" / "app.js").read_text(encoding="utf-8")
     assert "confidence" not in app_js.casefold()
+
+
+@pytest.mark.parametrize(
+    "hemoglobin",
+    [
+        ("Hemoglobin", "13.4 H", "g/dL", "12.0-15.5"),
+        ("Hemoglobin", "13.4 L", "g/dL", "12.0-15.5"),
+        ("Hemoglobin", "10.0 H", "g/dL", "12.0-15.5"),
+        ("Hemoglobin", "16.0 Normal", "g/dL", "12.0-15.5"),
+        ("Hemoglobin", "13.4", "g/dL", "12.0 - 15.5 H"),
+    ],
+)
+def test_coordinate_layout_rejects_a_flag_that_contradicts_the_reports_range(hemoglobin: tuple[str, str, str, str]) -> None:
+    rows = [hemoglobin, *UNFLAGGED_ROWS[1:]]
+    with pytest.raises(ReportValidationError, match="Hemoglobin.*inconsistent with the report's reference interval"):
+        extract_indian_cbc_pdf_bytes(_coordinate_pdf(rows))
+
+
+def test_delimited_layout_rejects_a_normal_flag_outside_the_reports_range() -> None:
+    document = fitz.open(); page = document.new_page()
+    lines = ["Example Diagnostic Laboratory", "Hb | 13.4 | g/dL | 12.0-15.5 | Normal", "TLC | 6.8 | 10^9/L | 4.0-11.0 | Normal", "PLT | 95 | 10^9/L | 150-450 | Normal"]
+    for index, line in enumerate(lines): page.insert_text((72, 72 + index * 18), line, fontsize=11)
+    data = document.tobytes(); document.close()
+    with pytest.raises(ReportValidationError, match="Platelets.*inconsistent with the report's reference interval"):
+        extract_indian_cbc_pdf_bytes(data)
+
+
+def test_thousands_separated_range_is_compared_numerically() -> None:
+    rows = [
+        ("Haemoglobin", "13.4", "gm%", "12.0-15.5"),
+        ("Total Leukocyte Count", "12,500 H", "cumm", "4,000-11,000"),
+        ("Platelet Count", "245", "10^9/L", "150-450"),
+    ]
+    report = extract_indian_cbc_pdf_bytes(_coordinate_pdf(rows))
+    assert report.results[1].normalized_report_flag == "High"

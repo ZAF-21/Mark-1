@@ -22,6 +22,31 @@ class ReportValidationError(ValueError):
     """Raised when a report does not match the one supported synthetic format."""
 
 
+def check_flag_matches_reference_interval(
+    location: str,
+    test_name: str,
+    value: Decimal,
+    low: Decimal,
+    high: Decimal,
+    flag: str | None,
+) -> None:
+    """Reject a report flag that contradicts the report's own interval.
+
+    Only the report-provided ``low``-``high`` interval (inclusive) is used; no
+    clinical threshold is supplied here. ``Normal`` must lie inside it,
+    ``High`` above it and ``Low`` below it. A missing or other flag (for
+    example ``Borderline``) is left unchecked.
+    """
+    if flag is None:
+        return
+    expected = {"Normal": low <= value <= high, "High": value > high, "Low": value < low}.get(flag)
+    if expected is False:
+        raise ReportValidationError(
+            f"{location}: report flag {flag!r} for {test_name!r} value {value} is inconsistent "
+            f"with the report's reference interval {low}-{high}."
+        )
+
+
 @dataclass(frozen=True)
 class CbcResult:
     """A value copied from a source row, preserving its report-specific range."""
@@ -118,6 +143,14 @@ def extract_cbc_report(text: str) -> CbcReport:
             raise ReportValidationError(f"Line {index + 1} has a non-finite value for {test_name!r}.")
         if value < 0:
             raise ReportValidationError(f"Line {index + 1} has an invalid negative value for {test_name!r}.")
+        check_flag_matches_reference_interval(
+            f"Line {index + 1}",
+            test_name,
+            value,
+            Decimal(interval_match["low"]),
+            Decimal(interval_match["high"]),
+            report_flag,
+        )
         seen_tests.add(test_name)
         results.append(
             CbcResult(

@@ -9,7 +9,7 @@ from decimal import Decimal, InvalidOperation
 import fitz
 from pydantic import BaseModel
 
-from ..cbc import CbcReport, CbcResult, ReportValidationError
+from ..cbc import CbcReport, CbcResult, ReportValidationError, check_flag_matches_reference_interval
 from ..pdf_extraction import PdfTextExtractionError
 
 LABELS = {
@@ -359,6 +359,8 @@ def _parse_row(row: _WordRow, layout: _TableLayout) -> IndianCbcResult | None:
         return None
     if not numeric_value.is_finite() or numeric_value < 0:
         return None
+    normalized_flag = FLAG_MAP.get(flag.casefold()) if flag else None
+    _check_flag(row, canonical, numeric_value, interval, normalized_flag)
 
     return IndianCbcResult(
         canonical_test_name=canonical,
@@ -367,7 +369,7 @@ def _parse_row(row: _WordRow, layout: _TableLayout) -> IndianCbcResult | None:
         original_unit=unit,
         original_reference_interval=interval,
         original_report_flag=flag,
-        normalized_report_flag=FLAG_MAP.get(flag.casefold()) if flag else None,
+        normalized_report_flag=normalized_flag,
         page_number=row.page_number,
         source_text=row.text,
         source_bbox=row.bbox,
@@ -393,7 +395,22 @@ def _parse_delimited_row(row: _WordRow) -> IndianCbcResult | None:
     parsed_range, interval_flag = parsed_interval
     if interval_flag:
         return None
+    _check_flag(row, canonical, Decimal(value.replace(",", "")), parsed_range, FLAG_MAP[flag.casefold()])
     return IndianCbcResult(canonical_test_name=canonical, original_label=label, value=value, original_unit=unit, original_reference_interval=parsed_range, original_report_flag=flag, normalized_report_flag=FLAG_MAP[flag.casefold()], page_number=row.page_number, source_text=row.text, source_bbox=row.bbox)
+
+
+def _check_flag(row: _WordRow, canonical: str, value: Decimal, interval: str, flag: str | None) -> None:
+    match = INTERVAL.fullmatch(interval)
+    if match is None:  # _parse_interval already accepted it; keep the guard explicit.
+        raise ReportValidationError(f"Page {row.page_number}: malformed reference interval for {canonical!r}.")
+    check_flag_matches_reference_interval(
+        f"Page {row.page_number}",
+        canonical,
+        value,
+        Decimal(match.group(1).replace(",", "")),
+        Decimal(match.group(2).replace(",", "")),
+        flag,
+    )
 
 
 def _laboratory_name(rows: list[_WordRow]) -> str | None:

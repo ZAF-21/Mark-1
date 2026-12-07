@@ -21,7 +21,7 @@ Each output result preserves its source-line number, value, unit, report-provide
 
 ## Safe failure behavior
 
-The parser rejects empty documents, unsupported headers, malformed rows, empty fields, duplicate tests, non-numeric values, and reports missing a required M1 test. Callers must present these failures as extraction uncertainty and must not continue to clinical interpretation.
+The parser rejects empty documents, unsupported headers, malformed rows, empty fields, duplicate tests, non-numeric values, and reports missing a required M1 test. It also rejects a row whose flag contradicts that row's own reference interval: `Normal` outside the interval, `High` at or below its upper bound, or `Low` at or above its lower bound. No other threshold is used. Callers must present these failures as extraction uncertainty and must not continue to clinical interpretation.
 
 ## Deliberate limitations
 

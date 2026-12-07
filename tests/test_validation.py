@@ -36,6 +36,38 @@ def test_rejects_invalid_supported_rows(replacement: str, message: str) -> None:
     with pytest.raises(ReportValidationError, match=message): extract_cbc_report(report)
 
 
+@pytest.mark.parametrize(
+    "replacement",
+    [
+        "Hemoglobin | 16.0 | g/dL | 12.0-15.5 | Normal",
+        "Hemoglobin | 11.9 | g/dL | 12.0-15.5 | Normal",
+        "Hemoglobin | 13.4 | g/dL | 12.0-15.5 | High",
+        "Hemoglobin | 13.4 | g/dL | 12.0-15.5 | Low",
+        "Hemoglobin | 15.5 | g/dL | 12.0-15.5 | High",
+        "Hemoglobin | 10.0 | g/dL | 12.0-15.5 | High",
+        "Hemoglobin | 16.0 | g/dL | 12.0-15.5 | Low",
+    ],
+)
+def test_rejects_a_flag_that_contradicts_the_reports_own_range(replacement: str) -> None:
+    report = TEXT.replace("Hemoglobin | 13.4 | g/dL | 12.0-15.5 | Normal", replacement)
+    with pytest.raises(ReportValidationError, match="Line 4: .*inconsistent with the report's reference interval"):
+        extract_cbc_report(report)
+
+
+@pytest.mark.parametrize(
+    "replacement",
+    [
+        "Hemoglobin | 12.0 | g/dL | 12.0-15.5 | Normal",
+        "Hemoglobin | 15.5 | g/dL | 12.0-15.5 | Normal",
+        "Hemoglobin | 15.6 | g/dL | 12.0-15.5 | High",
+        "Hemoglobin | 11.9 | g/dL | 12.0-15.5 | Low",
+    ],
+)
+def test_accepts_a_flag_consistent_with_the_reports_own_range(replacement: str) -> None:
+    report = TEXT.replace("Hemoglobin | 13.4 | g/dL | 12.0-15.5 | Normal", replacement)
+    assert extract_cbc_report(report).results[0].report_flag == replacement.rsplit("| ", 1)[1]
+
+
 def test_rejects_unsupported_rows_and_duplicate_header() -> None:
     with pytest.raises(ReportValidationError, match="unsupported CBC test"):
         extract_cbc_report(TEXT + "RBC | 4.2 | 10^12/L | 4.0-5.0 | Normal\n")
