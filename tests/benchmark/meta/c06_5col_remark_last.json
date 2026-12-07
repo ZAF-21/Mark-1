@@ -1,0 +1,23 @@
+{
+  "case_id": "c06_5col_remark_last",
+  "description": "Five columns, value then unit then range, with the flag in a trailing Remark column.",
+  "covers": [
+    "5 columns",
+    "flag column",
+    "g/dL",
+    "/cumm",
+    "12.0 - 15.5 style range",
+    "150 to 450 style range"
+  ],
+  "synthetic": true,
+  "expected_report_outcome": "accepted",
+  "expected_rejected_rows": [],
+  "patient_details": [
+    "Vikram Deshpande",
+    "Vikram",
+    "Deshpande",
+    "38 Yrs / Male",
+    "+91 90000 10006",
+    "SYN-PID-1006"
+  ]
+}

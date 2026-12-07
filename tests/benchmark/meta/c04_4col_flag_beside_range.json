@@ -1,0 +1,24 @@
+{
+  "case_id": "c04_4col_flag_beside_range",
+  "description": "Four columns with the flag printed after the reference range.",
+  "covers": [
+    "4 columns",
+    "flag beside range",
+    "gm%",
+    "/cumm",
+    "lakhs/cumm",
+    "4,000-11,000",
+    "150 to 450 style range"
+  ],
+  "synthetic": true,
+  "expected_report_outcome": "accepted",
+  "expected_rejected_rows": [],
+  "patient_details": [
+    "Farhan Qureshi",
+    "Farhan",
+    "Qureshi",
+    "52 Years / Male",
+    "+91 90000 10004",
+    "SYN-PID-1004"
+  ]
+}

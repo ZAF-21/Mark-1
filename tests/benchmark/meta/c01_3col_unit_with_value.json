@@ -1,0 +1,25 @@
+{
+  "case_id": "c01_3col_unit_with_value",
+  "description": "Three columns; the unit is printed after the value and the flag after the range.",
+  "covers": [
+    "3 columns",
+    "unit beside value",
+    "flag beside range",
+    "g/dL",
+    "/cumm",
+    "lakhs/cumm",
+    "12-15.5",
+    "4,000-11,000"
+  ],
+  "synthetic": true,
+  "expected_report_outcome": "accepted",
+  "expected_rejected_rows": [],
+  "patient_details": [
+    "Ananya Kulkarni",
+    "Ananya",
+    "Kulkarni",
+    "34 Years / Female",
+    "+91 90000 10001",
+    "SYN-PID-1001"
+  ]
+}

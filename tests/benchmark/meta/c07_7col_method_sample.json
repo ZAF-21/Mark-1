@@ -1,0 +1,24 @@
+{
+  "case_id": "c07_7col_method_sample",
+  "description": "Seven columns, with Method and Sample columns after the reference range.",
+  "covers": [
+    "7 columns",
+    "flag column",
+    "g/dL",
+    "/cumm",
+    "lakhs/cumm",
+    "12-15.5",
+    "4,000-11,000"
+  ],
+  "synthetic": true,
+  "expected_report_outcome": "accepted",
+  "expected_rejected_rows": [],
+  "patient_details": [
+    "Priya Raval",
+    "Priya",
+    "Raval",
+    "27 Years / Female",
+    "+91 90000 10007",
+    "SYN-PID-1007"
+  ]
+}

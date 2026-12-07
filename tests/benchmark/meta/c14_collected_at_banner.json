@@ -1,0 +1,24 @@
+{
+  "case_id": "c14_collected_at_banner",
+  "description": "Four-column layout whose patient banner names the collecting laboratory on the patient's line.",
+  "covers": [
+    "4 columns",
+    "flag beside range",
+    "patient banner shares a line with the lab",
+    "g/dL",
+    "/cumm",
+    "lakhs/cumm",
+    "150 to 450 style range"
+  ],
+  "synthetic": true,
+  "expected_report_outcome": "accepted",
+  "expected_rejected_rows": [],
+  "patient_details": [
+    "Harpreet Gill",
+    "Harpreet",
+    "Gill",
+    "44 Years / Female",
+    "+91 90000 10014",
+    "SYN-PID-1014"
+  ]
+}

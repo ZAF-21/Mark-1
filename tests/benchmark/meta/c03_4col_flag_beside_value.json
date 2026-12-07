@@ -1,0 +1,22 @@
+{
+  "case_id": "c03_4col_flag_beside_value",
+  "description": "Four columns with the flag beside the value; WBC and platelets in 10^3/uL.",
+  "covers": [
+    "4 columns",
+    "flag beside value",
+    "g/dL",
+    "10^3/uL",
+    "12.0 - 15.5 style range"
+  ],
+  "synthetic": true,
+  "expected_report_outcome": "accepted",
+  "expected_rejected_rows": [],
+  "patient_details": [
+    "Meera Saxena",
+    "Meera",
+    "Saxena",
+    "29 Y / F",
+    "+91 90000 10003",
+    "SYN-PID-1003"
+  ]
+}

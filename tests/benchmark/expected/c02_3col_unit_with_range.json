@@ -1,0 +1,58 @@
+{
+  "schema_version": "lab-report-v1",
+  "document_type": "indian_cbc",
+  "laboratory_name": "Kaveri Synthetic Pathology Laboratory",
+  "results": [
+    {
+      "canonical_test_name": "Hemoglobin",
+      "original_label": "Haemoglobin",
+      "value": "17.9",
+      "original_value_text": "17.9",
+      "unit": "gm%",
+      "reference_interval": "13-17",
+      "reference_low": "13",
+      "reference_high": "17",
+      "report_flag": "H",
+      "normalized_flag": "High",
+      "page_number": 1,
+      "line_number": null,
+      "source_text": "Haemoglobin 17.9 H 13-17 gm%",
+      "source_bbox": null,
+      "extraction_method": "hand_labelled"
+    },
+    {
+      "canonical_test_name": "WBC",
+      "original_label": "Total Leucocyte Count",
+      "value": "9200",
+      "original_value_text": "9200",
+      "unit": "/cumm",
+      "reference_interval": "4000-11000",
+      "reference_low": "4000",
+      "reference_high": "11000",
+      "report_flag": null,
+      "normalized_flag": null,
+      "page_number": 1,
+      "line_number": null,
+      "source_text": "Total Leucocyte Count 9200 4000-11000 /cumm",
+      "source_bbox": null,
+      "extraction_method": "hand_labelled"
+    },
+    {
+      "canonical_test_name": "Platelets",
+      "original_label": "Platelet Count",
+      "value": "1.2",
+      "original_value_text": "1.2",
+      "unit": "lakhs/cumm",
+      "reference_interval": "1.5 to 4.5",
+      "reference_low": "1.5",
+      "reference_high": "4.5",
+      "report_flag": "L",
+      "normalized_flag": "Low",
+      "page_number": 1,
+      "line_number": null,
+      "source_text": "Platelet Count 1.2 L 1.5 to 4.5 lakhs/cumm",
+      "source_bbox": null,
+      "extraction_method": "hand_labelled"
+    }
+  ]
+}

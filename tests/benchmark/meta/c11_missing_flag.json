@@ -1,0 +1,23 @@
+{
+  "case_id": "c11_missing_flag",
+  "description": "Five-column flag layout where the low haemoglobin is printed without any flag.",
+  "covers": [
+    "5 columns",
+    "flag column",
+    "missing flag",
+    "g/dL",
+    "/cumm",
+    "lakhs/cumm"
+  ],
+  "synthetic": true,
+  "expected_report_outcome": "accepted",
+  "expected_rejected_rows": [],
+  "patient_details": [
+    "Divya Ramaswamy",
+    "Divya",
+    "Ramaswamy",
+    "31 Years / Female",
+    "+91 90000 10011",
+    "SYN-PID-1011"
+  ]
+}
