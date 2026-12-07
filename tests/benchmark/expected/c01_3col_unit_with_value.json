@@ -1,0 +1,58 @@
+{
+  "schema_version": "lab-report-v1",
+  "document_type": "indian_cbc",
+  "laboratory_name": "Arogya Synthetic Diagnostic Laboratory",
+  "results": [
+    {
+      "canonical_test_name": "Hemoglobin",
+      "original_label": "Hemoglobin",
+      "value": "10.8",
+      "original_value_text": "10.8",
+      "unit": "g/dL",
+      "reference_interval": "12-15.5",
+      "reference_low": "12",
+      "reference_high": "15.5",
+      "report_flag": "L",
+      "normalized_flag": "Low",
+      "page_number": 1,
+      "line_number": null,
+      "source_text": "Hemoglobin 10.8 g/dL 12-15.5 L",
+      "source_bbox": null,
+      "extraction_method": "hand_labelled"
+    },
+    {
+      "canonical_test_name": "WBC",
+      "original_label": "Total WBC Count",
+      "value": "7800",
+      "original_value_text": "7,800",
+      "unit": "/cumm",
+      "reference_interval": "4,000-11,000",
+      "reference_low": "4000",
+      "reference_high": "11000",
+      "report_flag": null,
+      "normalized_flag": null,
+      "page_number": 1,
+      "line_number": null,
+      "source_text": "Total WBC Count 7,800 /cumm 4,000-11,000",
+      "source_bbox": null,
+      "extraction_method": "hand_labelled"
+    },
+    {
+      "canonical_test_name": "Platelets",
+      "original_label": "Platelet Count",
+      "value": "2.6",
+      "original_value_text": "2.6",
+      "unit": "lakhs/cumm",
+      "reference_interval": "1.5-4.5",
+      "reference_low": "1.5",
+      "reference_high": "4.5",
+      "report_flag": null,
+      "normalized_flag": null,
+      "page_number": 1,
+      "line_number": null,
+      "source_text": "Platelet Count 2.6 lakhs/cumm 1.5-4.5",
+      "source_bbox": null,
+      "extraction_method": "hand_labelled"
+    }
+  ]
+}

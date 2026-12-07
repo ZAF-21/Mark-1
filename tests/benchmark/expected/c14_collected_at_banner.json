@@ -1,0 +1,58 @@
+{
+  "schema_version": "lab-report-v1",
+  "document_type": "indian_cbc",
+  "laboratory_name": "Sindhu Synthetic Diagnostic Laboratory",
+  "results": [
+    {
+      "canonical_test_name": "Hemoglobin",
+      "original_label": "Hemoglobin",
+      "value": "12.9",
+      "original_value_text": "12.9",
+      "unit": "g/dL",
+      "reference_interval": "12.0-15.5",
+      "reference_low": "12.0",
+      "reference_high": "15.5",
+      "report_flag": null,
+      "normalized_flag": null,
+      "page_number": 1,
+      "line_number": null,
+      "source_text": "Hemoglobin 12.9 g/dL 12.0-15.5",
+      "source_bbox": null,
+      "extraction_method": "hand_labelled"
+    },
+    {
+      "canonical_test_name": "WBC",
+      "original_label": "Total WBC Count",
+      "value": "11600",
+      "original_value_text": "11,600",
+      "unit": "/cumm",
+      "reference_interval": "4,000-11,000",
+      "reference_low": "4000",
+      "reference_high": "11000",
+      "report_flag": "H",
+      "normalized_flag": "High",
+      "page_number": 1,
+      "line_number": null,
+      "source_text": "Total WBC Count 11,600 /cumm 4,000-11,000 H",
+      "source_bbox": null,
+      "extraction_method": "hand_labelled"
+    },
+    {
+      "canonical_test_name": "Platelets",
+      "original_label": "Platelet Count",
+      "value": "1.6",
+      "original_value_text": "1.6",
+      "unit": "lakhs/cumm",
+      "reference_interval": "1.5 to 4.5",
+      "reference_low": "1.5",
+      "reference_high": "4.5",
+      "report_flag": null,
+      "normalized_flag": null,
+      "page_number": 1,
+      "line_number": null,
+      "source_text": "Platelet Count 1.6 lakhs/cumm 1.5 to 4.5",
+      "source_bbox": null,
+      "extraction_method": "hand_labelled"
+    }
+  ]
+}

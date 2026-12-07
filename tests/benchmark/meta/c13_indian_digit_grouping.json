@@ -1,0 +1,23 @@
+{
+  "case_id": "c13_indian_digit_grouping",
+  "description": "Four-column flag-beside-value layout with lakh-style digit grouping (2,45,000).",
+  "covers": [
+    "4 columns",
+    "flag beside value",
+    "/cumm",
+    "gm%",
+    "Indian digit grouping"
+  ],
+  "synthetic": true,
+  "expected_report_outcome": "accepted",
+  "expected_rejected_rows": [],
+  "patient_details": [
+    "Santosh Patil",
+    "Santosh",
+    "Patil",
+    "60 Years / Male",
+    "+91 90000 10013",
+    "+919000010013",
+    "SYN-PID-1013"
+  ]
+}

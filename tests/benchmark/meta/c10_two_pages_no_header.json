@@ -1,0 +1,25 @@
+{
+  "case_id": "c10_two_pages_no_header",
+  "description": "Four-column table whose last rows continue at the top of page 2 with no header repeated.",
+  "covers": [
+    "4 columns",
+    "flag beside value",
+    "page 2 continuation",
+    "no repeated header",
+    "gm%",
+    "/cumm",
+    "lakhs/cumm"
+  ],
+  "synthetic": true,
+  "expected_report_outcome": "accepted",
+  "expected_rejected_rows": [],
+  "patient_details": [
+    "Debashish Mohanty",
+    "Debashish",
+    "Mohanty",
+    "49 Yrs / Male",
+    "+91 90000 10010",
+    "+919000010010",
+    "SYN-PID-1010"
+  ]
+}

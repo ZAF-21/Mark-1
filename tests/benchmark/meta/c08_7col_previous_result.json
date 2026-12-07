@@ -1,0 +1,24 @@
+{
+  "case_id": "c08_7col_previous_result",
+  "description": "Seven columns including a Previous Result column with its own numbers.",
+  "covers": [
+    "7 columns",
+    "flag column",
+    "g/dL",
+    "10^3/uL",
+    "12.0 - 15.5 style range",
+    "150 to 450 style range"
+  ],
+  "synthetic": true,
+  "expected_report_outcome": "accepted",
+  "expected_rejected_rows": [],
+  "patient_details": [
+    "Lakshmi Prasanna",
+    "Lakshmi",
+    "Prasanna",
+    "45 Years / Female",
+    "+91 90000 10008",
+    "+919000010008",
+    "SYN-PID-1008"
+  ]
+}

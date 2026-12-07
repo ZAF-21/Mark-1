@@ -1,0 +1,26 @@
+{
+  "case_id": "c09_two_pages_repeated_header",
+  "description": "Five-column table continuing onto page 2, which repeats the patient banner and the table header.",
+  "covers": [
+    "5 columns",
+    "flag column",
+    "page 2 continuation",
+    "repeated header",
+    "g/dL",
+    "/cumm",
+    "lakhs/cumm"
+  ],
+  "synthetic": true,
+  "expected_report_outcome": "accepted",
+  "expected_rejected_rows": [],
+  "patient_details": [
+    "Imran Shaikh",
+    "Imran",
+    "Shaikh",
+    "57 Years / Male",
+    "+91 90000 10009",
+    "+919000010009",
+    "SYN-PID-1009",
+    "Flat 4B, Synthetic Heights, Demo Road, Surat"
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "schema_version": "lab-report-v1",
+  "document_type": "indian_cbc",
+  "laboratory_name": "Tungabhadra Synthetic Laboratory",
+  "results": [
+    {
+      "canonical_test_name": "Hemoglobin",
+      "original_label": "Hemoglobin",
+      "value": "13.2",
+      "original_value_text": "13.2",
+      "unit": "gm%",
+      "reference_interval": "13-17",
+      "reference_low": "13",
+      "reference_high": "17",
+      "report_flag": null,
+      "normalized_flag": null,
+      "page_number": 1,
+      "line_number": null,
+      "source_text": "Hemoglobin 13.2 gm% 13-17",
+      "source_bbox": null,
+      "extraction_method": "hand_labelled"
+    },
+    {
+      "canonical_test_name": "WBC",
+      "original_label": "Total WBC Count",
+      "value": "8400",
+      "original_value_text": "8,400",
+      "unit": "/cumm",
+      "reference_interval": "4,000-11,000",
+      "reference_low": "4000",
+      "reference_high": "11000",
+      "report_flag": null,
+      "normalized_flag": null,
+      "page_number": 1,
+      "line_number": null,
+      "source_text": "Total WBC Count 8,400 /cumm 4,000-11,000",
+      "source_bbox": null,
+      "extraction_method": "hand_labelled"
+    },
+    {
+      "canonical_test_name": "Platelets",
+      "original_label": "Platelet Count",
+      "value": "245000",
+      "original_value_text": "2,45,000",
+      "unit": "/cumm",
+      "reference_interval": "1,50,000-4,50,000",
+      "reference_low": "150000",
+      "reference_high": "450000",
+      "report_flag": null,
+      "normalized_flag": null,
+      "page_number": 1,
+      "line_number": null,
+      "source_text": "Platelet Count 2,45,000 /cumm 1,50,000-4,50,000",
+      "source_bbox": null,
+      "extraction_method": "hand_labelled"
+    }
+  ]
+}

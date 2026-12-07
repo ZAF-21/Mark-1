@@ -1,0 +1,25 @@
+{
+  "case_id": "c02_3col_unit_with_range",
+  "description": "Three columns; the flag is printed after the value and the unit after the range.",
+  "covers": [
+    "3 columns",
+    "unit beside range",
+    "flag beside value",
+    "gm%",
+    "/cumm",
+    "lakhs/cumm",
+    "150 to 450 style range"
+  ],
+  "synthetic": true,
+  "expected_report_outcome": "accepted",
+  "expected_rejected_rows": [],
+  "patient_details": [
+    "Rohan Iyengar",
+    "Rohan",
+    "Iyengar",
+    "41 Yrs / Male",
+    "+91 90000 10002",
+    "+919000010002",
+    "SYN-PID-1002"
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "case_id": "c05_5col_flag_column",
+  "description": "Five columns with a dedicated flag column holding words (High/Low/Normal).",
+  "covers": [
+    "5 columns",
+    "flag column",
+    "g/dL",
+    "/cumm",
+    "lakhs/cumm",
+    "12.0 - 15.5 style range"
+  ],
+  "synthetic": true,
+  "expected_report_outcome": "accepted",
+  "expected_rejected_rows": [],
+  "patient_details": [
+    "Sunita Bhandari",
+    "Sunita",
+    "Bhandari",
+    "63 Years / Female",
+    "+91 90000 10005",
+    "+919000010005",
+    "SYN-PID-1005"
+  ]
+}

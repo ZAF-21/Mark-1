@@ -1,0 +1,26 @@
+{
+  "case_id": "c12_wrong_flag",
+  "description": "Five-column flag layout where haemoglobin inside its range is printed with an L flag.",
+  "covers": [
+    "5 columns",
+    "flag column",
+    "wrong flag",
+    "g/dL",
+    "/cumm",
+    "lakhs/cumm"
+  ],
+  "synthetic": true,
+  "expected_report_outcome": "rejected",
+  "expected_rejected_rows": [
+    "Hemoglobin"
+  ],
+  "patient_details": [
+    "Rituparna Baruah",
+    "Rituparna",
+    "Baruah",
+    "36 Years / Female",
+    "+91 90000 10012",
+    "+919000010012",
+    "SYN-PID-1012"
+  ]
+}
