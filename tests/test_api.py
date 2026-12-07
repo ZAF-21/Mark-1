@@ -35,8 +35,10 @@ def test_extraction_endpoint_returns_source_traceable_data() -> None:
 
     assert response.interpretation_available is False
     assert "not a medical interpretation" in response.limitation
-    assert response.results[0].test_name == "Hemoglobin"
-    assert response.results[0].source_line == 4
+    assert response.document_type == "synthetic_cbc_text"
+    assert response.results[0].canonical_test_name == "Hemoglobin"
+    assert response.results[0].line_number == 4
+    assert response.results[0].page_number is None
 
 
 def test_extraction_endpoint_returns_422_for_unsupported_report() -> None:

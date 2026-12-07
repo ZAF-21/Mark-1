@@ -10,7 +10,8 @@ from pathlib import Path
 
 import fitz
 
-from .cbc import CbcReport, extract_cbc_report
+from .cbc import extract_cbc_report
+from .schema import LabReport
 
 
 class PdfTextExtractionError(ValueError):
@@ -60,15 +61,15 @@ def _extract_text_from_document(document: fitz.Document) -> str:
     return text
 
 
-def extract_cbc_report_from_pdf(path: Path) -> CbcReport:
+def extract_cbc_report_from_pdf(path: Path) -> LabReport:
     """Extract the approved synthetic CBC layout from a text-based PDF.
 
     The parsed output remains source-limited: this function does not assess
     clinical significance, alter reference intervals, or add interpretation.
     """
-    return extract_cbc_report(extract_text_from_pdf(path))
+    return extract_cbc_report(extract_text_from_pdf(path), extraction_method="pymupdf_text_v1")
 
 
-def extract_cbc_report_from_pdf_bytes(pdf_bytes: bytes) -> CbcReport:
+def extract_cbc_report_from_pdf_bytes(pdf_bytes: bytes) -> LabReport:
     """Extract the supported synthetic CBC layout from PDF bytes in memory."""
-    return extract_cbc_report(extract_text_from_pdf_bytes(pdf_bytes))
+    return extract_cbc_report(extract_text_from_pdf_bytes(pdf_bytes), extraction_method="pymupdf_text_v1")

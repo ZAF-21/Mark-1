@@ -1,10 +1,12 @@
+from decimal import Decimal
+
 import fitz
 import pytest
 
 from mark1 import ReportValidationError
 
 from mark1.indian_cbc import extract_indian_cbc_pdf_bytes
-from mark1.indian_cbc.extraction import to_legacy_cbc
+from mark1.interpretation import interpret_cbc
 
 
 def _pdf_bytes() -> bytes:
@@ -21,8 +23,13 @@ def test_extracts_normalizes_and_preserves_indian_style_rows() -> None:
     assert item.original_label == "Hb"
 
 
-def test_adapts_confident_core_fields_to_existing_interpreter_contract() -> None:
-    assert [item.test_name for item in to_legacy_cbc(extract_indian_cbc_pdf_bytes(_pdf_bytes())).results] == ["Hemoglobin", "WBC", "Platelets"]
+def test_interpreter_reads_the_indian_report_directly_and_explains_only_core_tests() -> None:
+    report = extract_indian_cbc_pdf_bytes(_pdf_bytes())
+    assert report.document_type == "indian_cbc"
+    assert report.results[-1].canonical_test_name == "Neutrophils"
+    result = interpret_cbc(report)
+    assert result.important_findings == []
+    assert "Neutrophils" not in result.overall_assessment
 
 
 def _coordinate_pdf(
@@ -87,9 +94,9 @@ def test_coordinate_columns_preserve_each_field_and_provenance() -> None:
     report = extract_indian_cbc_pdf_bytes(_coordinate_pdf(CORE_ROWS))
     assert [item.canonical_test_name for item in report.results] == ["Hemoglobin", "WBC", "Platelets"]
     first, _, third = report.results
-    assert (first.value, first.original_unit, first.original_reference_interval) == ("16.1", "g/dL", "12.0-15.5")
-    assert first.original_report_flag == "H" and first.normalized_report_flag == "High"
-    assert third.original_report_flag == "L" and third.normalized_report_flag == "Low"
+    assert (first.original_value_text, first.unit, first.reference_interval) == ("16.1", "g/dL", "12.0-15.5")
+    assert first.report_flag == "H" and first.normalized_flag == "High"
+    assert third.report_flag == "L" and third.normalized_flag == "Low"
     for item in report.results:
         assert item.page_number == 1
         assert item.source_text
@@ -100,7 +107,7 @@ def test_coordinate_columns_preserve_each_field_and_provenance() -> None:
 def test_recognizes_synthetic_drlogy_style_abbreviated_range_header() -> None:
     report = extract_indian_cbc_pdf_bytes(_drlogy_header_pdf())
     assert [item.canonical_test_name for item in report.results] == ["Hemoglobin", "WBC", "Platelets"]
-    assert report.results[0].original_reference_interval == "12.0-15.5"
+    assert report.results[0].reference_interval == "12.0-15.5"
     assert report.results[0].source_bbox[0] == 28
 
 
@@ -161,10 +168,10 @@ def test_preserves_explicit_cumm_unit_spellings_for_wbc_and_platelets(unit: str)
         ("Platelet Count", "245", unit, "150-450"),
     ]
     report = extract_indian_cbc_pdf_bytes(_coordinate_pdf(rows))
-    assert report.results[0].original_unit == "gm%"
-    assert report.results[1].original_unit == unit
-    assert report.results[2].original_unit == unit
-    assert report.results[1].original_reference_interval == "4,000 - 11,000"
+    assert report.results[0].unit == "gm%"
+    assert report.results[1].unit == unit
+    assert report.results[2].unit == unit
+    assert report.results[1].reference_interval == "4,000 - 11,000"
 
 
 def test_preserves_confirmed_lakhs_per_cumm_platelet_unit() -> None:
@@ -174,7 +181,7 @@ def test_preserves_confirmed_lakhs_per_cumm_platelet_unit() -> None:
         ("Platelet Count", "245", "lakhs/cumm", "1.5-4.5"),
     ]
     report = extract_indian_cbc_pdf_bytes(_coordinate_pdf(rows))
-    assert report.results[2].original_unit == "lakhs/cumm"
+    assert report.results[2].unit == "lakhs/cumm"
 
 
 def test_accepts_singular_reference_header_and_flags_around_complete_ranges() -> None:
@@ -186,12 +193,12 @@ def test_accepts_singular_reference_header_and_flags_around_complete_ranges() ->
     headings = [("Investigation", 50), ("Result", 245), ("Unit", 345), ("Reference", 430)]
     report = extract_indian_cbc_pdf_bytes(_coordinate_pdf(rows, headings))
     first, second, third = report.results
-    assert first.original_reference_interval == "12.0 - 15.5"
-    assert first.original_report_flag == "L" and first.normalized_report_flag == "Low"
-    assert second.original_reference_interval == "4.0-11.0"
-    assert second.original_report_flag == "H" and second.normalized_report_flag == "High"
-    assert third.original_reference_interval == "150 to 450"
-    assert third.original_report_flag is None
+    assert first.reference_interval == "12.0 - 15.5"
+    assert first.report_flag == "L" and first.normalized_flag == "Low"
+    assert second.reference_interval == "4.0-11.0"
+    assert second.report_flag == "H" and second.normalized_flag == "High"
+    assert third.reference_interval == "150 to 450"
+    assert third.report_flag is None
 
 
 def test_reference_value_header_is_one_reference_column_not_a_second_result_column() -> None:
@@ -269,15 +276,13 @@ UNFLAGGED_ROWS = [
 ]
 
 
-def test_missing_report_flag_stays_missing_in_legacy_adapter() -> None:
-    legacy = to_legacy_cbc(extract_indian_cbc_pdf_bytes(_coordinate_pdf(UNFLAGGED_ROWS)))
-    assert [item.report_flag for item in legacy.results] == [None, None, None]
+def test_missing_report_flag_stays_missing() -> None:
+    report = extract_indian_cbc_pdf_bytes(_coordinate_pdf(UNFLAGGED_ROWS))
+    assert [(item.report_flag, item.normalized_flag) for item in report.results] == [(None, None)] * 3
 
 
 def test_interpretation_does_not_treat_a_missing_flag_as_normal() -> None:
-    from mark1.interpretation import interpret_cbc
-
-    result = interpret_cbc(to_legacy_cbc(extract_indian_cbc_pdf_bytes(_coordinate_pdf(UNFLAGGED_ROWS))))
+    result = interpret_cbc(extract_indian_cbc_pdf_bytes(_coordinate_pdf(UNFLAGGED_ROWS)))
     assert "not provided" in result.overall_assessment
     assert "not treated as normal" in result.overall_assessment
     assert "No supported result" not in result.overall_assessment
@@ -353,23 +358,19 @@ def test_thousands_separated_range_is_compared_numerically() -> None:
         ("Platelet Count", "245", "10^9/L", "150-450"),
     ]
     report = extract_indian_cbc_pdf_bytes(_coordinate_pdf(rows))
-    assert report.results[1].normalized_report_flag == "High"
+    assert report.results[1].normalized_flag == "High"
 
 
-def test_legacy_adapter_keeps_page_number_and_source_text() -> None:
-    report = extract_indian_cbc_pdf_bytes(_coordinate_pdf(CORE_ROWS))
-    legacy = to_legacy_cbc(report)
-    for original, adapted in zip(report.results, legacy.results):
-        assert adapted.page_number == original.page_number == 1
-        assert adapted.source_text == original.source_text
-        assert adapted.source_line != 0
-    assert "Hemoglobin" in legacy.results[0].source_text
+def test_results_keep_printed_text_parsed_bounds_and_location() -> None:
+    first = extract_indian_cbc_pdf_bytes(_coordinate_pdf(CORE_ROWS)).results[0]
+    assert (first.value, first.original_value_text) == (Decimal("16.1"), "16.1")
+    assert (first.reference_low, first.reference_high) == (Decimal("12.0"), Decimal("15.5"))
+    assert first.page_number == 1 and first.line_number is None
+    assert "Hemoglobin" in first.source_text and first.source_bbox is not None
 
 
 def test_interpretation_findings_cite_the_source_page() -> None:
-    from mark1.interpretation import interpret_cbc
-
-    result = interpret_cbc(to_legacy_cbc(extract_indian_cbc_pdf_bytes(_coordinate_pdf(CORE_ROWS))))
+    result = interpret_cbc(extract_indian_cbc_pdf_bytes(_coordinate_pdf(CORE_ROWS)))
     hemoglobin = next(item for item in result.important_findings if item.test_name == "Hemoglobin")
     assert hemoglobin.page_number == 1
     assert hemoglobin.source_text and "16.1" in hemoglobin.source_text
@@ -381,3 +382,9 @@ def test_demo_ui_labels_indian_page_numbers_as_pages() -> None:
     app_js = (Path(__file__).parents[1] / "src" / "mark1" / "static" / "app.js").read_text(encoding="utf-8")
     assert "source_line: item.page_number" not in app_js
     assert "`Page ${" in app_js
+
+
+def test_signed_value_text_is_rejected_by_the_shared_rules() -> None:
+    rows = [("Hemoglobin", "+13.4", "g/dL", "12.0-15.5"), *UNFLAGGED_ROWS[1:]]
+    with pytest.raises(ReportValidationError, match="does not match its printed text"):
+        extract_indian_cbc_pdf_bytes(_coordinate_pdf(rows))

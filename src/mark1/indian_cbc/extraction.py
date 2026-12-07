@@ -1,15 +1,28 @@
-"""Coordinate-aware extraction for a small, explicitly supported Indian CBC subset."""
+"""Coordinate-aware reader for a small, explicitly supported Indian CBC subset.
+
+This module only locates rows in the PDF layout. Each row becomes a shared
+``LabResult`` and is accepted or rejected by ``mark1.validation``.
+"""
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 import fitz
-from pydantic import BaseModel
 
-from ..cbc import CbcReport, CbcResult, ReportValidationError, check_flag_matches_reference_interval
+from ..schema import LabReport, LabResult
+from ..validation import (
+    FLAG_MAP,
+    NUMBER,
+    ReportValidationError,
+    is_allowed_unit,
+    normalize_flag,
+    parse_reference_interval,
+    validate_report,
+    validate_result,
+)
 from ..pdf_extraction import PdfTextExtractionError
 
 LABELS = {
@@ -30,31 +43,10 @@ LABELS = {
     "lymphocytes": "Lymphocytes", "eosinophils": "Eosinophils",
     "monocytes": "Monocytes", "basophils": "Basophils",
 }
-FLAG_MAP = {"l": "Low", "low": "Low", "h": "High", "high": "High", "normal": "Normal", "borderline": "Borderline"}
-NUMBER = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
+DOCUMENT_TYPE = "indian_cbc"
+COLUMN_METHOD = "pymupdf_words_v2_columns"
+DELIMITED_METHOD = "pymupdf_words_v2_delimited"
 VALUE = re.compile(rf"^[+-]?{NUMBER}$")
-INTERVAL = re.compile(rf"^({NUMBER})\s*(?:-|–|to)\s*({NUMBER})\s*(%?)$", re.I)
-# Explicit per-test allow-list of report units, compared case-insensitively.
-# A unit that is valid for one test is not accepted for another, and no unit
-# is ever converted.
-_PERCENT = frozenset({"%"})
-_COUNT_PER_CUMM = frozenset({"10^3/cumm", "cells/cumm", "/cumm", "cumm"})
-SUPPORTED_UNITS: dict[str, frozenset[str]] = {
-    "Hemoglobin": frozenset({"g/dl", "g/l", "gm%"}),
-    "WBC": frozenset({"10^9/l"}) | _COUNT_PER_CUMM,
-    "Platelets": frozenset({"10^9/l", "lakhs/cumm"}) | _COUNT_PER_CUMM,
-    "Total RBC count": frozenset({"10^12/l", "10^6/cumm", "mill/cumm", "million/cumm"}),
-    "Packed Cell Volume": _PERCENT,
-    "Mean Corpuscular Volume": frozenset({"fl"}),
-    "Mean Corpuscular Hemoglobin": frozenset({"pg"}),
-    "Mean Corpuscular Hemoglobin Concentration": frozenset({"g/dl", "g/l"}),
-    "Red Cell Distribution Width": _PERCENT,
-    "Neutrophils": _PERCENT,
-    "Lymphocytes": _PERCENT,
-    "Eosinophils": _PERCENT,
-    "Monocytes": _PERCENT,
-    "Basophils": _PERCENT,
-}
 HEADER_ALIASES = {
     "label": {"test", "test description", "investigation", "parameter", "test name"},
     "value": {"value", "result", "resultentry", "observed value", "result value"},
@@ -66,28 +58,6 @@ HEADER_ALIASES = {
     },
     "flag": {"flag", "remark"},
 }
-
-
-class IndianCbcResult(BaseModel):
-    canonical_test_name: str
-    original_label: str
-    value: str
-    original_unit: str
-    original_reference_interval: str
-    original_report_flag: str | None = None
-    normalized_report_flag: str | None = None
-    page_number: int
-    source_text: str
-    source_bbox: tuple[float, float, float, float]
-    extraction_method: str = "pymupdf_words_v2_columns"
-
-
-class IndianCbcReport(BaseModel):
-    schema_version: str = "indian-cbc-v1"
-    document_type: str = "indian_cbc"
-    laboratory_name: str | None = None
-    results: list[IndianCbcResult]
-    parser: str = "indian_cbc_layout_v2"
 
 
 @dataclass(frozen=True)
@@ -117,7 +87,8 @@ class _TableLayout:
         return min(self.centers, key=lambda name: abs(self.centers[name] - x))
 
 
-def extract_indian_cbc_pdf_bytes(pdf_bytes: bytes) -> IndianCbcReport:
+def extract_indian_cbc_pdf_bytes(pdf_bytes: bytes) -> LabReport:
+    """Read a supported synthetic Indian CBC text-PDF into a validated ``LabReport``."""
     if not pdf_bytes:
         raise PdfTextExtractionError("The PDF is empty.")
     try:
@@ -158,32 +129,8 @@ def extract_indian_cbc_pdf_bytes(pdf_bytes: bytes) -> IndianCbcReport:
             results.append(result)
     if len(results) < 3:
         raise ReportValidationError("CBC row associations are ambiguous or incomplete; manual confirmation is required.")
-    names = [result.canonical_test_name for result in results]
-    if {"Hemoglobin", "WBC", "Platelets"}.difference(names):
-        raise ReportValidationError("The supported CBC core fields are incomplete; manual confirmation is required.")
-    if len(set(names)) != len(names):
-        raise ReportValidationError("Duplicate canonical CBC parameters were found; manual confirmation is required.")
-    return IndianCbcReport(laboratory_name=_laboratory_name(rows), results=results)
-
-
-def to_legacy_cbc(report: IndianCbcReport) -> CbcReport:
-    """Adapt the validated core parameters to the legacy interpreter."""
-    core = [item for item in report.results if item.canonical_test_name in {"Hemoglobin", "WBC", "Platelets"}]
-    return CbcReport(
-        report.laboratory_name or "Laboratory report",
-        tuple(
-            CbcResult(
-                test_name=item.canonical_test_name,
-                value=Decimal(item.value.replace(",", "")),
-                unit=item.original_unit,
-                reference_interval=item.original_reference_interval,
-                report_flag=item.normalized_report_flag,
-                source_line=None,
-                page_number=item.page_number,
-                source_text=item.source_text,
-            )
-            for item in core
-        ),
+    return validate_report(
+        LabReport(document_type=DOCUMENT_TYPE, laboratory_name=_laboratory_name(rows), results=results)
     )
 
 
@@ -294,18 +241,11 @@ def _parse_interval(text: str) -> tuple[str, str | None] | None:
         else:
             return None
     interval = " ".join(tokens).strip()
-    match = INTERVAL.fullmatch(interval)
-    if match is None:
-        return None
-    lower = Decimal(match.group(1).replace(",", ""))
-    upper = Decimal(match.group(2).replace(",", ""))
-    if lower > upper:
+    try:
+        parse_reference_interval(interval)
+    except ReportValidationError:
         return None
     return interval, flag
-
-
-def _valid_unit(token: str, canonical: str) -> bool:
-    return token.casefold() in SUPPORTED_UNITS.get(canonical, frozenset())
 
 
 def _unit_tokens(words: list[tuple], canonical: str) -> list[str]:
@@ -315,12 +255,12 @@ def _unit_tokens(words: list[tuple], canonical: str) -> list[str]:
     # PyMuPDF may separate a slash-prefixed denominator into a second word.
     for index, (first, second) in enumerate(zip(ordered, ordered[1:])):
         combined = f"{first[4]}{second[4]}"
-        if _valid_unit(combined, canonical):
+        if is_allowed_unit(combined, canonical):
             tokens.append(combined)
             consumed.update({index, index + 1})
     tokens.extend(
         word[4] for index, word in enumerate(ordered)
-        if index not in consumed and _valid_unit(word[4], canonical)
+        if index not in consumed and is_allowed_unit(word[4], canonical)
     )
     return tokens
 
@@ -333,7 +273,7 @@ def _words_by_column(row: _WordRow, layout: _TableLayout) -> dict[str, list[tupl
     return column_words
 
 
-def _parse_row(row: _WordRow, layout: _TableLayout) -> IndianCbcResult | None:
+def _parse_row(row: _WordRow, layout: _TableLayout) -> LabResult | None:
     column_words = _words_by_column(row, layout)
     cells = {name: " ".join(word[4] for word in sorted(words, key=lambda item: item[0])) for name, words in column_words.items()}
     label_cell = cells.get("label", "")
@@ -368,63 +308,55 @@ def _parse_row(row: _WordRow, layout: _TableLayout) -> IndianCbcResult | None:
     if len(units) != 1:
         return None
     unit = units[0]
-    try:
-        numeric_value = Decimal(value.replace(",", ""))
-    except InvalidOperation:
-        return None
-    if not numeric_value.is_finite() or numeric_value < 0:
-        return None
-    normalized_flag = FLAG_MAP.get(flag.casefold()) if flag else None
-    _check_flag(row, canonical, numeric_value, interval, normalized_flag)
-
-    return IndianCbcResult(
-        canonical_test_name=canonical,
-        original_label=original_label,
-        value=value,
-        original_unit=unit,
-        original_reference_interval=interval,
-        original_report_flag=flag,
-        normalized_report_flag=normalized_flag,
-        page_number=row.page_number,
-        source_text=row.text,
-        source_bbox=row.bbox,
-    )
+    return _lab_result(row, canonical, original_label, value, unit, interval, flag, COLUMN_METHOD)
 
 
-def _parse_delimited_row(row: _WordRow) -> IndianCbcResult | None:
+def _parse_delimited_row(row: _WordRow) -> LabResult | None:
     cells = [cell.strip() for cell in row.text.split("|") if cell.strip()]
     if len(cells) != 5:
         return None
     label, value, unit, interval, flag = cells
     canonical = _canonical_label(label)
     parsed_interval = _parse_interval(interval)
-    if canonical is None or not VALUE.fullmatch(value) or not _valid_unit(unit, canonical) or parsed_interval is None:
+    if canonical is None or not VALUE.fullmatch(value) or not is_allowed_unit(unit, canonical) or parsed_interval is None:
         return None
     if flag.casefold() not in FLAG_MAP:
-        return None
-    try:
-        if not Decimal(value.replace(",", "")).is_finite() or Decimal(value.replace(",", "")) < 0:
-            return None
-    except InvalidOperation:
         return None
     parsed_range, interval_flag = parsed_interval
     if interval_flag:
         return None
-    _check_flag(row, canonical, Decimal(value.replace(",", "")), parsed_range, FLAG_MAP[flag.casefold()])
-    return IndianCbcResult(canonical_test_name=canonical, original_label=label, value=value, original_unit=unit, original_reference_interval=parsed_range, original_report_flag=flag, normalized_report_flag=FLAG_MAP[flag.casefold()], page_number=row.page_number, source_text=row.text, source_bbox=row.bbox)
+    return _lab_result(row, canonical, label, value, unit, parsed_range, flag, DELIMITED_METHOD)
 
 
-def _check_flag(row: _WordRow, canonical: str, value: Decimal, interval: str, flag: str | None) -> None:
-    match = INTERVAL.fullmatch(interval)
-    if match is None:  # _parse_interval already accepted it; keep the guard explicit.
-        raise ReportValidationError(f"Page {row.page_number}: malformed reference interval for {canonical!r}.")
-    check_flag_matches_reference_interval(
-        f"Page {row.page_number}",
-        canonical,
-        value,
-        Decimal(match.group(1).replace(",", "")),
-        Decimal(match.group(2).replace(",", "")),
-        flag,
+def _lab_result(
+    row: _WordRow,
+    canonical: str,
+    original_label: str,
+    value: str,
+    unit: str,
+    interval: str,
+    flag: str | None,
+    method: str,
+) -> LabResult:
+    """Build a shared result from one located row and apply the shared row rules."""
+    low, high = parse_reference_interval(interval)
+    return validate_result(
+        LabResult(
+            canonical_test_name=canonical,
+            original_label=original_label,
+            value=Decimal(value.replace(",", "")),
+            original_value_text=value,
+            unit=unit,
+            reference_interval=interval,
+            reference_low=low,
+            reference_high=high,
+            report_flag=flag,
+            normalized_flag=normalize_flag(flag) if flag else None,
+            page_number=row.page_number,
+            source_text=row.text,
+            source_bbox=row.bbox,
+            extraction_method=method,
+        )
     )
 
 
