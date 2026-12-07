@@ -19,7 +19,7 @@ Platelets | <numeric value> | <unit> | <report-provided interval> | <report-prov
 
 A `<numeric value>` must be a plain decimal such as `13.4` or `245`: no sign, exponent, underscore or thousands separator.
 
-Each output result preserves its source-line number, value, unit, report-provided reference interval, and report-provided flag. The parser does not compute or substitute clinical ranges.
+The parser returns the shared `LabReport` model described in [the shared schema](LAB_REPORT_SCHEMA.md). Each result preserves its line number, source text, value, unit, report-provided reference interval, and report-provided flag, and is checked by the shared rules in `mark1.validation`. The parser does not compute or substitute clinical ranges.
 
 ## Safe failure behavior
 
