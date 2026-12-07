@@ -283,3 +283,25 @@ def test_interpretation_does_not_treat_a_missing_flag_as_normal() -> None:
     assert "No supported result" not in result.overall_assessment
     assert any("not provided" in item for item in result.limitations_and_uncertainty)
     assert result.important_findings == []
+
+
+@pytest.mark.parametrize("unit", ["fl", "%", "pg", "mg/dl"])
+def test_rejects_a_unit_not_allowed_for_hemoglobin_in_coordinate_layout(unit: str) -> None:
+    rows = [("Hemoglobin", "13.4", unit, "12.0-15.5"), *UNFLAGGED_ROWS[1:]]
+    with pytest.raises(ReportValidationError, match="ambiguous or incomplete|core fields are incomplete"):
+        extract_indian_cbc_pdf_bytes(_coordinate_pdf(rows))
+
+
+def test_rejects_a_unit_not_allowed_for_hemoglobin_in_delimited_layout() -> None:
+    document = fitz.open(); page = document.new_page()
+    lines = ["Example Diagnostic Laboratory", "Hb | 13.4 | fl | 12.0-15.5 | Normal", "TLC | 6.8 | 10^9/L | 4.0-11.0 | Normal", "PLT | 245 | 10^9/L | 150-450 | Normal", "MCV | 88 | fl | 80-100 | Normal"]
+    for index, line in enumerate(lines): page.insert_text((72, 72 + index * 18), line, fontsize=11)
+    data = document.tobytes(); document.close()
+    with pytest.raises(ReportValidationError, match="core fields are incomplete"):
+        extract_indian_cbc_pdf_bytes(data)
+
+
+def test_rejects_a_platelet_unit_that_belongs_to_another_test() -> None:
+    rows = [*UNFLAGGED_ROWS[:2], ("Platelet Count", "245", "g/dL", "150-450")]
+    with pytest.raises(ReportValidationError, match="ambiguous or incomplete|core fields are incomplete"):
+        extract_indian_cbc_pdf_bytes(_coordinate_pdf(rows))

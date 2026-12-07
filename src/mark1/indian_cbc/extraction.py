@@ -34,12 +34,26 @@ FLAG_MAP = {"l": "Low", "low": "Low", "h": "High", "high": "High", "normal": "No
 NUMBER = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
 VALUE = re.compile(rf"^[+-]?{NUMBER}$")
 INTERVAL = re.compile(rf"^({NUMBER})\s*(?:-|–|to)\s*({NUMBER})\s*(%?)$", re.I)
-UNIT = re.compile(r"^(?:%|g/dl|g/l|mg/dl|10\^?\d+/l|10\^?\d+/cumm|cells?/cumm|fl|pg)$", re.I)
-CANONICAL_UNIT_EQUIVALENTS = {
-    "Hemoglobin": {"gm%"},
-    "WBC": {"cumm", "/cumm"},
-    "Platelets": {"cumm", "/cumm", "lakhs/cumm"},
-    "Total RBC count": {"mill/cumm", "million/cumm"},
+# Explicit per-test allow-list of report units, compared case-insensitively.
+# A unit that is valid for one test is not accepted for another, and no unit
+# is ever converted.
+_PERCENT = frozenset({"%"})
+_COUNT_PER_CUMM = frozenset({"10^3/cumm", "cells/cumm", "/cumm", "cumm"})
+SUPPORTED_UNITS: dict[str, frozenset[str]] = {
+    "Hemoglobin": frozenset({"g/dl", "g/l", "gm%"}),
+    "WBC": frozenset({"10^9/l"}) | _COUNT_PER_CUMM,
+    "Platelets": frozenset({"10^9/l", "lakhs/cumm"}) | _COUNT_PER_CUMM,
+    "Total RBC count": frozenset({"10^12/l", "10^6/cumm", "mill/cumm", "million/cumm"}),
+    "Packed Cell Volume": _PERCENT,
+    "Mean Corpuscular Volume": frozenset({"fl"}),
+    "Mean Corpuscular Hemoglobin": frozenset({"pg"}),
+    "Mean Corpuscular Hemoglobin Concentration": frozenset({"g/dl", "g/l"}),
+    "Red Cell Distribution Width": _PERCENT,
+    "Neutrophils": _PERCENT,
+    "Lymphocytes": _PERCENT,
+    "Eosinophils": _PERCENT,
+    "Monocytes": _PERCENT,
+    "Basophils": _PERCENT,
 }
 HEADER_ALIASES = {
     "label": {"test", "test description", "investigation", "parameter", "test name"},
@@ -280,7 +294,7 @@ def _parse_interval(text: str) -> tuple[str, str | None] | None:
 
 
 def _valid_unit(token: str, canonical: str) -> bool:
-    return bool(UNIT.fullmatch(token) or token.casefold() in CANONICAL_UNIT_EQUIVALENTS.get(canonical, set()))
+    return token.casefold() in SUPPORTED_UNITS.get(canonical, frozenset())
 
 
 def _unit_tokens(words: list[tuple], canonical: str) -> list[str]:
